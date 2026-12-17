@@ -17,6 +17,12 @@ import { assertExpectedSyncClients, collectUntilSyncState } from "./diagnostics-
 import { getCrossfadePreloadDiagnostics } from "./playback/preload-coordinator.js";
 import { getPlayableSoundsInOrder } from "./playlist/playable-order.js";
 import { MODULE_ID, PlaylistActionAuthority, USER_QUERIES, queryUserWithTimeout } from "./utils.js";
+import {
+  VOLUME_PLAYBACK_SCENARIOS,
+  VOLUME_SYNC_SCENARIOS,
+  runVolumePlaybackScenario,
+  runVolumeSyncScenario,
+} from "./diagnostics-volume-scenarios.js";
 
 export const FIXTURE_FLAG = "mcpAutomationFixture";
 export const FIXTURE_PREFIX = "SoS MCP Test -";
@@ -50,6 +56,7 @@ const SCENARIOS = [
   "soundscapeGroups",
   "shufflePatterns",
   "customFades",
+  ...VOLUME_PLAYBACK_SCENARIOS,
 ];
 
 const CLIENT_SYNC_SCENARIOS = [
@@ -69,6 +76,7 @@ const CLIENT_SYNC_SCENARIOS = [
   "soundscapeProceduralArmDisarmSync",
   "soundscapeClientOptOut",
   "soundscapeCleanupSync",
+  ...VOLUME_SYNC_SCENARIOS,
 ];
 
 export function createPlaybackAutomation(api) {
@@ -1043,6 +1051,16 @@ async function runClientSyncScenario(api, scenario, runId, { timeoutMs, expected
           getLiveSoundsForPlaylist(client, playlistId).length === 0
         );
       }
+    } else if (VOLUME_SYNC_SCENARIOS.includes(scenario)) {
+      await runVolumeSyncScenario(scenario, {
+        api,
+        runId,
+        tests,
+        tools: SCENARIO_TOOLS,
+        collectDiagnostics,
+        timeoutMs,
+        onPlaylist: (created) => { playlist = created; },
+      });
     } else {
       throw new Error(`Unsupported client sync scenario "${scenario}".`);
     }
@@ -2603,6 +2621,15 @@ async function runScenario(api, scenario, runId, {
         await setGameSetting("fadeInCurveType", originalFadeInCurve);
         await setGameSetting("fadeOutCurveType", originalFadeOutCurve);
       }
+    } else if (VOLUME_PLAYBACK_SCENARIOS.includes(scenario)) {
+      await runVolumePlaybackScenario(scenario, {
+        api,
+        runId,
+        tests,
+        tools: SCENARIO_TOOLS,
+        cleanups: scenarioCleanups,
+        onPlaylist: (created) => { playlist = created; },
+      });
     } else {
       throw new Error(`Unsupported scenario "${scenario}".`);
     }
@@ -3735,3 +3762,21 @@ function collectionToArray(collection) {
 function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
+
+/** Helpers handed to scenarios that live in their own file. */
+const SCENARIO_TOOLS = Object.freeze({
+  approximately,
+  createFixturePlaylist,
+  fixtureSound,
+  getClientAudioReadiness,
+  getGameSetting,
+  getLiveSoundsForPlaylist,
+  isAudioReady,
+  playlistMode,
+  record,
+  recordInconclusive,
+  setGameSetting,
+  wait,
+  waitForCondition,
+  waitForPlayingSound,
+});

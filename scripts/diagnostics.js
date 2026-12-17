@@ -70,6 +70,7 @@ const MODULE_ASSETS = Object.freeze([
   "scripts/settings.js",
   "scripts/diagnostics.js",
   "scripts/diagnostics-playback-automation.js",
+  "scripts/diagnostics-volume-scenarios.js",
   "scripts/diagnostics-sidebar.js",
   "scripts/flag-service.js",
   "scripts/legacy-loop-migration.js",

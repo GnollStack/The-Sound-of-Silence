@@ -983,11 +983,11 @@ body.theme-light .currently-playing .sos-now-playing.sos-progress-card {
   pointer-events: none;
 }
 
-.currently-playing .sos-progress-card:not(.sos-soundscape-bed-card) .sos-volume-columns {
+.currently-playing .sos-progress-card .sos-volume-columns {
   flex-direction: row;
 }
 
-.currently-playing .sos-progress-card:not(.sos-soundscape-bed-card) .sos-volume-col {
+.currently-playing .sos-progress-card .sos-volume-col {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-areas:
@@ -998,25 +998,25 @@ body.theme-light .currently-playing .sos-now-playing.sos-progress-card {
   padding: 4px 7px 5px;
 }
 
-.currently-playing .sos-progress-card:not(.sos-soundscape-bed-card) .sos-volume-col + .sos-volume-col {
+.currently-playing .sos-progress-card .sos-volume-col + .sos-volume-col {
   border-left: 1px solid var(--sos-border-light);
   border-top: none;
 }
 
-.currently-playing .sos-progress-card:not(.sos-soundscape-bed-card) .sos-volume-col .sos-volume-compact-label {
+.currently-playing .sos-progress-card .sos-volume-col .sos-volume-compact-label {
   grid-area: label;
 }
 
-.currently-playing .sos-progress-card:not(.sos-soundscape-bed-card) .sos-volume-col .volume-icon {
+.currently-playing .sos-progress-card .sos-volume-col .volume-icon {
   grid-area: icon;
 }
 
-.currently-playing .sos-progress-card:not(.sos-soundscape-bed-card) .sos-volume-col .sos-vol-percent {
+.currently-playing .sos-progress-card .sos-volume-col .sos-vol-percent {
   grid-area: percent;
 }
 
-.currently-playing .sos-progress-card:not(.sos-soundscape-bed-card) .sos-volume-col range-picker,
-.currently-playing .sos-progress-card:not(.sos-soundscape-bed-card) .sos-volume-col .sound-volume {
+.currently-playing .sos-progress-card .sos-volume-col range-picker,
+.currently-playing .sos-progress-card .sos-volume-col .sound-volume {
   grid-area: control;
   width: 100%;
 }

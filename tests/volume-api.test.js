@@ -303,6 +303,30 @@ test("the API exposes the volume and duck groups and their events", (t) => {
   }
 });
 
+test("the automation lists the volume scenarios and they create only owned fixtures", async () => {
+  const { createPlaybackAutomation, getPlaybackFixtureCounts } = await import("../scripts/diagnostics-playback-automation.js");
+  const {
+    getPlaybackAutomationScenarios,
+    getClientSyncAutomationScenarios,
+  } = await import("../scripts/diagnostics-playback-automation.js");
+  const { VOLUME_PLAYBACK_SCENARIOS, VOLUME_SYNC_SCENARIOS } = await import("../scripts/diagnostics-volume-scenarios.js");
+
+  assert.deepEqual([...VOLUME_PLAYBACK_SCENARIOS], ["volume", "duck", "volumeMigration"]);
+  assert.deepEqual([...VOLUME_SYNC_SCENARIOS], ["volumeReplication"]);
+  for (const name of VOLUME_PLAYBACK_SCENARIOS) assert.ok(getPlaybackAutomationScenarios().includes(name), name);
+  for (const name of VOLUME_SYNC_SCENARIOS) assert.ok(getClientSyncAutomationScenarios().includes(name), name);
+  assert.equal(typeof createPlaybackAutomation, "function");
+  assert.equal(typeof getPlaybackFixtureCounts, "function");
+
+  // Fixtures must come from the automation's own helpers, which mark and
+  // prefix them, and world settings must be put back.
+  const source = await readFile(new URL("../scripts/diagnostics-volume-scenarios.js", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /Playlist\.create\(|\.delete\(|game\.settings\.set\(/);
+  assert.equal((source.match(/tools\.createFixturePlaylist\(/g) ?? []).length, 4);
+  assert.equal((source.match(/= captureDuckSettings\(api, tools\)/g) ?? []).length, 2, "both Duck scenarios restore the settings");
+  assert.equal((source.match(/await restoreDuckSettings\(\)/g) ?? []).length, 2);
+});
+
 test("the volume sliders show who hears them and a percent, and the personal styles are gone", async () => {
   const template = await readFile(new URL("../templates/sos-sound-content.hbs", import.meta.url), "utf8");
   assert.match(template, /class="sos-volume-audience[\s\S]*\{\{ sos\.volumeAudience\.label \}\}/);
