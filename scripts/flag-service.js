@@ -94,6 +94,7 @@ const FlagSchemas = {
         loopPlaylist: { type: Boolean, default: false },
         volumeNormalizationEnabled: { type: Boolean, default: false },
         normalizedVolume: { type: Number, default: 0.5, min: 0, max: 1.0 },
+        playlistVolume: { type: Number, default: 1, min: 0, max: 1 },
         soundscapeMode: { type: Boolean, default: false },
         soundscapeMaxPolyphony: { type: Number, default: 4, min: 1, max: 16 },
         soundscapeGroups: { type: Array, default: [], sanitize: sanitizeSoundscapeGroups },
@@ -775,6 +776,20 @@ class FlagService {
             return foundry.audio.AudioHelper.inputToVolume(normalizedVolume);
         }
         return ps.volume;
+    }
+
+    /**
+     * Gain of a playlist's master stage in the mixer. Playlist Volume is saved
+     * as a slider position. A playlist still on volume normalization carries
+     * its level in each sound's own target, so its master stays at 1.
+     * @param {Playlist} playlist
+     * @returns {number} 0-1 gain.
+     */
+    getPlaylistVolumeGain(playlist) {
+        if (!playlist) return 1;
+        if (this.getPlaylistFlag(playlist, "volumeNormalizationEnabled")) return 1;
+        const position = this._clampVolume(this.getPlaylistFlag(playlist, "playlistVolume"), 1);
+        return this._clampVolume(foundry.audio.AudioHelper.inputToVolume(position), 1);
     }
 
     /**

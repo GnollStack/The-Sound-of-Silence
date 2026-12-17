@@ -2,6 +2,7 @@
 
 import { advancedFade } from "./audio-fader.js";
 import { Flags } from "./flag-service.js";
+import { Mixer } from "./volume/mixer.js";
 import {
   audioTimerOptions,
     MODULE_ID,
@@ -97,6 +98,7 @@ export class ProceduralAuditioner {
             const sound = new foundry.audio.Sound(ps.path, {
                 context: ps.sound?.context ?? ps.context,
             });
+            Mixer.route(sound, ps);
 
             await sound.load();
             if (!this._isCurrent(token)) {

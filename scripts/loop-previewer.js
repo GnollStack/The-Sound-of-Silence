@@ -2,6 +2,7 @@
 
 import { debug, toSec, formatTime, MODULE_ID, SEGMENT_COLORS, error } from "./utils.js";
 import { equalPowerCrossfade } from "./audio-fader.js";
+import { Mixer } from "./volume/mixer.js";
 
 const LOOP_SEGMENT_LABEL_MAX_LENGTH = 48;
 let nextPreviewerInstanceId = 0;
@@ -131,7 +132,9 @@ export class LoopPreviewer {
     _createPreviewSound() {
         const document = this.data?.document;
         const context = document?.sound?.context ?? document?.context;
-        return new foundry.audio.Sound(document?.path, context ? { context } : {});
+        const sound = new foundry.audio.Sound(document?.path, context ? { context } : {});
+        Mixer.route(sound, document);
+        return sound;
     }
 
     async _loadAudioMetadata(generation = this._generation) {

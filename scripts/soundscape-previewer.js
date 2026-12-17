@@ -3,6 +3,7 @@
 import { advancedFade, fadeOutAndStop } from "./audio-fader.js";
 import { Flags, sanitizeSoundscapeGroups } from "./flag-service.js";
 import { State } from "./state-manager.js";
+import { Mixer } from "./volume/mixer.js";
 import {
   audioTimerOptions,
     MODULE_ID,
@@ -158,6 +159,7 @@ export class SoundscapePreviewSession {
             sound = new foundry.audio.Sound(ps.path, {
                 context: ps.sound?.context ?? ps.context,
             });
+            Mixer.route(sound, ps);
             await sound.load();
         } catch (err) {
             warn(`[SoundscapePreview] Failed to load bed "${ps.name}":`, err?.message);
@@ -332,6 +334,7 @@ export class SoundscapePreviewSession {
             sound = new foundry.audio.Sound(ps.path, {
                 context: ps.sound?.context ?? ps.context,
             });
+            Mixer.route(sound, ps);
             await sound.load();
         } catch (err) {
             releaseReservation();

@@ -42,6 +42,7 @@ import { registerCrossfadePreloadHooks } from "../playback/preload-coordinator.j
 import { registerShuffleHooks } from "../playlist/shuffle-hooks.js";
 import { registerNormalizationHooks } from "../volume/normalization-hooks.js";
 import { registerPlaybackAuthorityHooks } from "../playback/authority-coordinator.js";
+import { Mixer, registerMixerHooks } from "../volume/mixer.js";
 
 export function registerLifecycleHooks() {
   Hooks.once("init", () => {
@@ -115,6 +116,9 @@ export function registerLifecycleHooks() {
     registerTransitionReplicationHooks();
     registerPlaylistAdvanceWrappers();
     registerSoundPlaybackWrappers();
+    registerMixerHooks();
+    // Media that started before the play wrapper existed is routed now.
+    Mixer.sweep("ready");
     registerShuffleHooks();
     registerSoundscapePlaylistHooks();
     registerNormalizationHooks();

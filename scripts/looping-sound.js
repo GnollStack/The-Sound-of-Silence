@@ -9,6 +9,7 @@ import { audioTimerOptions, MODULE_ID, debug, waitForMedia, formatTime, logFeatu
 import { State } from "./state-manager.js";
 import { getPlayableSoundsInOrder } from "./playlist/playable-order.js";
 import { retainLoopCompletion } from "./playback/loop-completion.js";
+import { Mixer } from "./volume/mixer.js";
 
 const AudioTimeout = foundry.audio.AudioTimeout;
 
@@ -718,6 +719,7 @@ export class LoopingSound {
     };
     this._setCrossfading(true);
     targetSound._manager = this.ps;
+    Mixer.route(targetSound, this.ps);
 
     try {
       await targetSound.play({ offset: targetOffset, volume: 0, _fromLoop: true });

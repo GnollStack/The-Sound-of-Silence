@@ -24,6 +24,7 @@ import {
 } from "./preload-coordinator.js";
 import { settleCrossfadeSession } from "./transition-session.js";
 import { State } from "../state-manager.js";
+import { Mixer } from "../volume/mixer.js";
 import { AdvancedShuffle } from "../advanced-shuffle.js";
 import { patchSilenceGapMediaClock } from "../silence.js";
 import {
@@ -357,6 +358,9 @@ export function registerSoundPlaybackWrappers() {
       if (!(ps instanceof PlaylistSound)) {
         return wrapped.call(this, options);
       }
+
+      // Loop buffers and one-shots returned above; their own callers route them.
+      Mixer.route(this, ps);
 
       const fromCrossfade = !!options?._fromCrossfade;
       // Native load({autoplay:true}) may finish after a Stop update. Reject

@@ -25,6 +25,7 @@ import {
     safeCancelTimer,
 } from "./utils.js";
 import { advancedFade, fadeOutAndStop } from "./audio-fader.js";
+import { Mixer } from "./volume/mixer.js";
 
 const AudioTimeout = foundry.audio.AudioTimeout;
 const RETRY_BACKOFF_MS = 250;
@@ -782,6 +783,7 @@ export class SoundscapeEngine {
             sound = new foundry.audio.Sound(ps.path, {
                 context: ps.sound?.context ?? ps.context,
             });
+            Mixer.route(sound, ps);
             await sound.load();
         } catch (err) {
             releaseReservation();

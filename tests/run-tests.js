@@ -11,3 +11,4 @@ import "./client-evidence.test.js";
 import "./transition-interruption.test.js";
 import "./v14-only-release.test.js";
 import "./diagnostics-contract.test.js";
+import "./mixer.test.js";

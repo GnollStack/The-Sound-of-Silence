@@ -134,6 +134,49 @@ export function shouldUseNativeTrackCompletion({
 }
 
 /**
+ * Clamp a gain or slider position into the 0-1 range.
+ * @param {unknown} value
+ * @param {number} [fallback=1] Used when the value is not a finite number.
+ * @returns {number}
+ */
+export function clampUnit(value, fallback = 1) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return fallback;
+  return Math.max(0, Math.min(1, number));
+}
+
+/**
+ * The gain a set of duck holds resolves to: the lowest held level, or 1 when
+ * nothing is held.
+ * @param {Iterable<unknown>|null|undefined} levels Held gains, 0-1.
+ * @returns {number}
+ */
+export function resolveDuckLevel(levels) {
+  let lowest = 1;
+  for (const level of levels ?? []) {
+    const number = Number(level);
+    if (Number.isFinite(number)) lowest = Math.min(lowest, Math.max(0, number));
+  }
+  return lowest;
+}
+
+/**
+ * Value of a linear gain ramp at a moment on its audio clock. Used to restart
+ * an interrupted ramp from where it actually is; an AudioParam's `value` does
+ * not report mid-ramp levels in every browser.
+ * @param {{from: number, to: number, startTime: number, endTime: number}|null|undefined} ramp
+ * @param {number} now
+ * @returns {number}
+ */
+export function rampValueAt(ramp, now) {
+  if (!ramp) return 1;
+  const { from, to, startTime, endTime } = ramp;
+  if (!(endTime > startTime) || now >= endTime) return to;
+  if (now <= startTime) return from;
+  return from + (to - from) * ((now - startTime) / (endTime - startTime));
+}
+
+/**
  * Enumerate an API object's own properties and prototype methods.
  * @param {object|null|undefined} api
  * @returns {string[]}

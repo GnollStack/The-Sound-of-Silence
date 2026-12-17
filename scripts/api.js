@@ -36,6 +36,7 @@ import {
 } from "./utils.js";
 import { State, cleanupPlaylistState } from "./state-manager.js";
 import { Integrations } from "./integrations.js";
+import { Mixer } from "./volume/mixer.js";
 
 /**
  * Public API for The Sound of Silence module
@@ -944,6 +945,7 @@ class SoundOfSilenceAPI {
                     playing: sound.playing,
                     gainValue: sound.gain?.value ?? null,
                     volume: sound.volume,
+                    routed: Mixer.isRouted(sound),
                     isFading: State.isSoundFading(sound),
                     currentTime: sound.currentTime,
                     duration: sound.duration,
@@ -1008,6 +1010,7 @@ class SoundOfSilenceAPI {
             coreAudioVolumes,
             playbackClocks,
             crossfadePreloads: getCrossfadePreloadDiagnostics(),
+            mixer: Mixer.describe(),
             soundscapes,
             soundscapeProceduralSyncEnabled: isSoundscapeProceduralSyncEnabled(),
             personalAudioMix: {

@@ -9,6 +9,7 @@ import { maybeLoopPlaylist } from "./playlist-loop.js";
 import { Silence } from "./silence.js";
 import { State } from "./state-manager.js";
 import { getPlayableSoundsInOrder } from "./playlist/playable-order.js";
+import { Mixer } from "./volume/mixer.js";
 import {
   debug,
   MODULE_ID,
@@ -313,7 +314,11 @@ export function startPlaybackRecoveryWatchdog() {
   }
   if (playbackRecoveryWatchdog || !globalThis.setInterval) return;
   playbackRecoveryWatchdog = globalThis.setInterval(
-    () => runPlaybackRecoveryWatchdog("interval"),
+    () => {
+      // Every client: a live sound outside the mixer would ignore Playlist Volume.
+      Mixer.sweep("interval");
+      runPlaybackRecoveryWatchdog("interval");
+    },
     PlaybackClock.WATCHDOG_INTERVAL_MS
   );
   globalThis.addEventListener?.("beforeunload", () => {
