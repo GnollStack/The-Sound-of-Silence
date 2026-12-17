@@ -68,6 +68,15 @@ export function registerSettings({
     type: LegacyLoopMigrationLauncher,
   });
 
+  game.settings.register(MODULE_ID, "newTracksAtFullVolume", {
+    name: "Add New Tracks at Full Volume",
+    hint: "Tracks added to a playlist start at 100% instead of Foundry's default, so Playlist Volume alone sets how loud the playlist is. A playlist's own \"New Tracks Start At\" choice takes priority.",
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: false,
+  });
+
   game.settings.register(MODULE_ID, "personalPlaylistVolumeEnabled", {
     name: "Use Personal Audio Mix",
     hint: "For players: scale the GM's mix on this client with your own Track and Playlist Volume sliders. 100% plays a track exactly as the GM mixed it, and GM volume changes and fades still reach you.",

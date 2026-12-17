@@ -258,5 +258,9 @@ export function registerMixerHooks() {
   Hooks.on("updatePlaylist", (playlist, changes) => {
     if (changes?.flags?.[MODULE_ID]) Mixer.applyPlaylistVolume(playlist);
   });
+  Hooks.on("updatePlaylistSound", (ps, changes) => {
+    const flags = changes?.flags?.[MODULE_ID];
+    if (flags && Object.prototype.hasOwnProperty.call(flags, "allowVolumeOverride")) Mixer.sweep("routing flag");
+  });
   Hooks.on("deletePlaylist", (playlist) => Mixer.forgetPlaylist(playlist?.id));
 }

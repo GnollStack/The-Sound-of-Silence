@@ -548,9 +548,9 @@ function _registerSoundConfigHooks() {
     <div class="form-group sos-compact">
       <label class="checkbox sos-compact-checkbox">
         <input type="checkbox" name="flags.${MODULE_ID}.allowVolumeOverride" ${allowVolumeOverride ? "checked" : ""}>
-        <span>Override Playlist Volume</span>
+        <span>Ignore Playlist Volume</span>
       </label>
-      <p class="notes sos-compact">If checked, this sound will ignore the playlist's "Volume Normalization" setting.</p>
+      <p class="notes sos-compact">If checked, this sound plays at its own volume and Playlist Volume does not scale it.</p>
     </div>
   `);
 
@@ -1031,11 +1031,10 @@ function _registerSoundConfigHooks() {
   const $overrideCheckbox = html.find(`input[name="flags.${MODULE_ID}.allowVolumeOverride"]`);
   
   // This receives the correct data from the _prepareContext wrapper.
+  // Only a playlist not yet converted to Playlist Volume still manages its
+  // tracks' levels; it converts the next time it stops.
   const normEnabled = data.sosPlaylistFlags?.volumeNormalizationEnabled ?? false;
-  const canTemporaryMix = !!(game.user?.isGM && app.document?.parent?.isOwner);
-  const normalizationNote = canTemporaryMix
-    ? "Volume follows the playlist by default. GM changes here are temporary until the playlist volume changes. Check Override Playlist Volume for a permanent per-track volume."
-    : "Volume is managed by the playlist. Ask a GM to adjust the playlist volume or enable Override Playlist Volume.";
+  const normalizationNote = "This playlist's volume settings are updated the next time it stops playing. Track volume can be changed after that.";
 
   // Create and append the informational message.
   const $infoMessage = $(`<p class="notes warning" style="flex-basis: 100%; text-align: center; margin-top: 4px;">${normalizationNote}</p>`).hide();
@@ -1044,7 +1043,7 @@ function _registerSoundConfigHooks() {
   function updateVolumeControls() {
     const isOverridden = $overrideCheckbox.is(':checked');
     const showNormalizationNote = normEnabled && !isOverridden;
-    const shouldBeDisabled = showNormalizationNote && !canTemporaryMix;
+    const shouldBeDisabled = showNormalizationNote;
 
     // To robustly disable a custom element, we apply CSS to make it non-interactive and appear disabled.
     $rangePicker.css({

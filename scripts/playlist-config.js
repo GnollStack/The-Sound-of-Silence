@@ -26,8 +26,8 @@ const KEYS = {
   USE_CUSTOM_AUTO_FADE: "useCustomAutoFade", // boolean
   CUSTOM_AUTO_FADE_MS: "customAutoFadeMs",  // number (ms)
   LOOP_PLAYLIST: "loopPlaylist",       // boolean
-  VOLUME_NORMALIZATION_ENABLED: "volumeNormalizationEnabled", // boolean
-  NORMALIZED_VOLUME: "normalizedVolume", // number (0-1)
+  PLAYLIST_VOLUME: "playlistVolume", // number (0-1 slider position)
+  NEW_TRACK_VOLUME: "newTrackVolume", // number (0-1 slider position) or null
   SOUNDSCAPE_MODE: "soundscapeMode",       // boolean
   SOUNDSCAPE_MAX_POLYPHONY: "soundscapeMaxPolyphony", // number (1-16)
   SOUNDSCAPE_GROUPS: "soundscapeGroups",
@@ -52,8 +52,8 @@ const DEFAULTS = {
   [KEYS.CUSTOM_AUTO_FADE_MS]: 1000,
   [KEYS.ENABLED]: false,
   [KEYS.LOOP_PLAYLIST]: false,
-  [KEYS.VOLUME_NORMALIZATION_ENABLED]: false,
-  [KEYS.NORMALIZED_VOLUME]: 0.5,
+  [KEYS.PLAYLIST_VOLUME]: 1,
+  [KEYS.NEW_TRACK_VOLUME]: null,
   [KEYS.SOUNDSCAPE_MODE]: false,
   [KEYS.SOUNDSCAPE_MAX_POLYPHONY]: 4,
   [KEYS.SOUNDSCAPE_GROUPS]: [],
@@ -227,8 +227,15 @@ function _registerDocumentSheetV2Wrappers() {
       cleanFlags.customAutoFadeMs = Number(raw[`${basePath}.${KEYS.CUSTOM_AUTO_FADE_MS}`] ?? 1000);
       cleanFlags.silenceMode = raw[`${basePath}.${KEYS.MODE}`] ?? "static";
 
-      cleanFlags.volumeNormalizationEnabled = !!raw[`${basePath}.${KEYS.VOLUME_NORMALIZATION_ENABLED}`];
-      cleanFlags.normalizedVolume = Number(raw[`${basePath}.${KEYS.NORMALIZED_VOLUME}`] ?? 0.5);
+      const playlistVolume = Number(raw[`${basePath}.${KEYS.PLAYLIST_VOLUME}`] ?? 1);
+      cleanFlags.playlistVolume = Number.isFinite(playlistVolume) ? Math.max(0, Math.min(1, playlistVolume)) : 1;
+      // An empty choice leaves new tracks to the world setting and Foundry's default.
+      const newTrackVolume = raw[`${basePath}.${KEYS.NEW_TRACK_VOLUME}`];
+      cleanFlags.newTrackVolume =
+        newTrackVolume === "" || newTrackVolume === null || newTrackVolume === undefined ||
+        !Number.isFinite(Number(newTrackVolume))
+          ? null
+          : Math.max(0, Math.min(1, Number(newTrackVolume)));
 
       const soundscapeMode = isSoundscapeChoice;
       const crossfadeEnabled = !!raw[`${basePath}.${KEYS.CROSSFADE_ENABLED}`] && !soundscapeMode;
@@ -578,6 +585,35 @@ if (fadeRangePicker.length) {
   const fadeInLabel = game.i18n.localize("Fade-In");
 
 
+  // A playlist still on volume normalization is converted when it next stops;
+  // until then its level is not editable here.
+  const newTrackVolume = sos.newTrackVolume;
+  const newTrackChoices = [["", "Foundry's default"], ["1", "100%"]];
+  if (Number.isFinite(newTrackVolume) && newTrackVolume !== 1) {
+    newTrackChoices.push([String(newTrackVolume), `${Math.round(newTrackVolume * 100)}%`]);
+  }
+  const selectedNewTrack = Number.isFinite(newTrackVolume) ? String(newTrackVolume) : "";
+  const volumeBlock = sos.volumeNormalizationEnabled
+    ? `<p class="notes warning sos-compact">This playlist's volume settings are updated the next time it stops playing.</p>`
+    : `
+      <div class="form-group sos-compact">
+        <label>Playlist Volume</label>
+        <div class="form-fields">
+          <range-picker name="${fieldName(KEYS.PLAYLIST_VOLUME)}" value="${sos.playlistVolume}" min="0" max="1" step="0.05"/>
+        </div>
+        <p class="notes sos-compact">Scales every track in this playlist, for everyone. Each track keeps its own volume.</p>
+      </div>
+      <div class="form-group sos-compact">
+        <label>New Tracks Start At</label>
+        <div class="form-fields">
+          <select name="${fieldName(KEYS.NEW_TRACK_VOLUME)}">
+            ${newTrackChoices.map(([value, label]) =>
+              `<option value="${value}" ${value === selectedNewTrack ? "selected" : ""}>${label}</option>`).join("")}
+          </select>
+        </div>
+        <p class="notes sos-compact">The volume given to tracks added to this playlist from now on.</p>
+      </div>`;
+
   // --- 2. CREATE THE CONSOLIDATED UI BLOCK ---
   const $mainBlock = $(`
     <div class="sos-config-section">
@@ -658,21 +694,7 @@ if (fadeRangePicker.length) {
 
       <hr class="sos-section-divider">
       
-      <div class="form-group sos-compact">
-        <label class="checkbox sos-feature-toggle">
-          <input type="checkbox" name="${fieldName(KEYS.VOLUME_NORMALIZATION_ENABLED)}" ${sos.volumeNormalizationEnabled ? "checked" : ""}>
-          <span class="sos-feature-label">Enable Volume Normalization</span>
-        </label>
-        <p class="notes sos-compact">Permanently sets the volume for all sounds in this playlist that do not have the override flag checked.</p>
-      </div>
-      <div class="sos-normalization-options sos-subsection" style="display: ${sos.volumeNormalizationEnabled ? "block" : "none"};">
-        <div class="form-group">
-            <label>Target Volume</label>
-            <div class="form-fields">
-                <range-picker name="${fieldName(KEYS.NORMALIZED_VOLUME)}" value="${sos.normalizedVolume}" min="0" max="1" step="0.05"/>
-            </div>
-        </div>
-      </div>
+      ${volumeBlock}
       <hr class="sos-section-divider">
     </div>
   `);
@@ -681,10 +703,6 @@ if (fadeRangePicker.length) {
   fadeRow.after($mainBlock);
 
   // --- 4. ATTACH ALL EVENT HANDLERS (now scoped to $mainBlock) ---
-  const normalizationMaster = $mainBlock.find(`input[name="${fieldName("volumeNormalizationEnabled")}"]`);
-  const normalizationOptions = $mainBlock.find('.sos-normalization-options');
-  normalizationMaster.on('change', () => normalizationOptions.toggle(normalizationMaster.is(':checked')));
-
   const crossfadeMaster = $mainBlock.find(`input[name="${fieldName(KEYS.CROSSFADE_ENABLED)}"]`);
   const crossfadeOptions = $mainBlock.find('.sos-crossfade-options');
   const silenceMaster = $mainBlock.find(`input[name="${fieldName(KEYS.ENABLED)}"]`);
@@ -753,8 +771,6 @@ if (fadeRangePicker.length) {
           soundscapePlayChanceScaling: sanitizePlayChanceScaling(
             $mainBlock.find(`input[name="${fieldName(KEYS.SOUNDSCAPE_PLAY_CHANCE_SCALING)}"]:checked`).val()
           ),
-          volumeNormalizationEnabled: normalizationMaster.is(':checked'),
-          normalizedVolume: readNumber(fieldName(KEYS.NORMALIZED_VOLUME), 0.5, 0, 1),
           soundscapeGroups: sanitizeSoundscapeGroups(unsavedGroups),
           soundscapeDefaults: {
             minDelay: defMin,

@@ -494,105 +494,6 @@ export function registerSoundPlaybackWrappers() {
 
   libWrapper.register(
     MODULE_ID,
-    "PlaylistSound.prototype.update",
-    async function (wrapped, data, options = {}) {
-      const hasVolumeChange = data.hasOwnProperty("volume");
-      const allowOverridePath = `flags.${MODULE_ID}.allowVolumeOverride`;
-      const temporaryOverridePath = `flags.${MODULE_ID}.normalizedVolumeOverride`;
-      const hasFlatAllowOverrideChange = Object.prototype.hasOwnProperty.call(
-        data,
-        allowOverridePath
-      );
-      const hasNestedAllowOverrideChange = foundry.utils.hasProperty(
-        data,
-        allowOverridePath
-      );
-      const hasAllowOverrideChange =
-        hasFlatAllowOverrideChange || hasNestedAllowOverrideChange;
-      const nestedModuleFlags = data?.flags?.[MODULE_ID];
-      const nextAllowOverride = hasAllowOverrideChange
-        ? Boolean(
-            hasFlatAllowOverrideChange
-              ? data[allowOverridePath]
-              : nestedModuleFlags?.allowVolumeOverride
-          )
-        : null;
-
-      if (hasAllowOverrideChange) {
-        data = {
-          ...data,
-          [temporaryOverridePath]: null,
-        };
-      }
-
-      if (hasVolumeChange) {
-        const playlist = this.parent;
-
-        const normEnabled = Flags.getPlaylistFlag(
-          playlist,
-          "volumeNormalizationEnabled"
-        );
-        const hasOverride = Flags.getSoundFlag(this, "allowVolumeOverride");
-        const nextHasOverride = hasAllowOverrideChange
-          ? nextAllowOverride
-          : hasOverride;
-
-        if (normEnabled && !nextHasOverride) {
-          // Normalization itself writes through updateEmbeddedDocuments, which
-          // never reaches this instance wrapper, so every volume change seen
-          // here is a manual one.
-          if (game.user?.isGM && playlist?.isOwner) {
-            const normalizedVolume = Flags.getPlaylistFlag(
-              playlist,
-              "normalizedVolume"
-            );
-            debug(
-              `[Volume] Saving temporary normalized track volume for "${this.name}" until playlist volume changes`
-            );
-
-            return wrapped.call(
-              this,
-              {
-                ...data,
-                [temporaryOverridePath]: normalizedVolume,
-              },
-              options
-            );
-          }
-
-          debug(
-            `[Volume] Blocking manual volume change on "${this.name}" - normalization active`
-          );
-
-          if (this.sound && !State.isSoundFading(this.sound)) {
-            this.sound.volume = data.volume;
-          } else if (this.sound) {
-            debug(
-              `[Volume] Skipping temporary volume preview for "${this.name}" - fade active`
-            );
-          }
-
-          const newData = { ...data };
-          delete newData.volume;
-
-          if (Object.keys(newData).length === 0) {
-            debug(
-              "[Volume] Only volume changed (blocked), no database update needed"
-            );
-            return this;
-          }
-
-          return wrapped.call(this, newData, options);
-        }
-      }
-
-      return wrapped.call(this, data, options);
-    },
-    "MIXED"
-  );
-
-  libWrapper.register(
-    MODULE_ID,
     "PlaylistSound.prototype.sync",
     function (wrapped) {
       _preparePauseSync(this);
@@ -620,7 +521,13 @@ export function registerSoundPlaybackWrappers() {
       }
       const wasPlayingBeforeSync = this.sound?.playing === true;
       const result = wrapped();
-      if (wasPlayingBeforeSync && this.sound?.playing && !State.isSoundFading(this.sound)) {
+      // Native sync ramps live media to the document volume, which is the
+      // right level once the mixer carries Playlist Volume. Only a client that
+      // sets a track's gain itself still has to correct it.
+      if (
+        wasPlayingBeforeSync && this.sound?.playing &&
+        !State.isSoundFading(this.sound) && Flags.overridesTrackGain(this)
+      ) {
         this.sound.volume = Flags.resolveTargetVolume(this);
       }
       return result;

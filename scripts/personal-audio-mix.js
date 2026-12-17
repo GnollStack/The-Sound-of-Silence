@@ -147,7 +147,7 @@ export function syncEmbeddedSoundVolumeControls(playlist, changes, reason = "emb
 }
 
 export function syncPlaylistVolumeControls(playlist, reason = "playlist volume update") {
-  const value = Number(Flags.getPlaylistFlag(playlist, "normalizedVolume"));
+  const value = Number(Flags.getPlaylistFlag(playlist, "playlistVolume"));
   if (!Number.isFinite(value)) return;
 
   const playlistSelector = _cssAttrSelector("data-playlist-id", playlist.id);
@@ -169,6 +169,8 @@ export function syncPlaylistVolumeControls(playlist, reason = "playlist volume u
 export function applyPersonalAudioMixToActiveSound(ps, options = {}) {
   const sound = ps?.sound;
   if (!sound?.playing) return;
+  // Elsewhere Foundry's own ramp to the document volume is already right.
+  if (!Flags.overridesTrackGain(ps)) return;
   if (State.isSoundFading(sound)) return;
   sound.volume = Flags.resolveTargetVolume(ps, options);
 }

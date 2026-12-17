@@ -1443,9 +1443,10 @@ test("Sound.play wrapper patches the silence-gap clock without scheduling normal
   }
 });
 
-test("PlaylistSound.sync post-corrects only media that was already playing", () => {
+test("PlaylistSound.sync corrects live media only where the client sets the track's gain", () => {
   const registrations = new Map();
   const previousLibWrapper = globalThis.libWrapper;
+  const previousAudioHelper = foundry.audio.AudioHelper;
   globalThis.libWrapper = {
     register(_module, target, callback) {
       registrations.set(target, callback);
@@ -1498,9 +1499,33 @@ test("PlaylistSound.sync post-corrects only media that was already playing", () 
     media.playing = true;
     gainValue = 0.2;
     assert.equal(sync.call(playlistSound, () => nativeResult), nativeResult);
-    assert.deepEqual(volumeWrites, [0.65], "already-playing media still receives sync correction");
+    assert.deepEqual(volumeWrites, [], "Foundry's own ramp to the document volume is left alone");
+
+    // A playlist still on volume normalization forces one level on its tracks.
+    foundry.audio.AudioHelper = { inputToVolume: (value) => value };
+    const legacyPlaylist = {
+      ...playlist,
+      id: "sync-legacy-volume-playlist",
+      sounds: new TestSoundCollection(),
+      getFlag(_scope, key) { return { volumeNormalizationEnabled: true, normalizedVolume: 0.5 }[key]; },
+    };
+    const legacySound = Object.assign(new PlaylistSound(), {
+      id: "sync-legacy-volume-track",
+      name: "Sync Legacy Volume Track",
+      parent: legacyPlaylist,
+      playing: true,
+      pausedTime: null,
+      repeat: false,
+      volume: 0.65,
+      sound: media,
+      getFlag() { return undefined; },
+    });
+    legacyPlaylist.sounds.push(legacySound);
+    assert.equal(sync.call(legacySound, () => nativeResult), nativeResult);
+    assert.deepEqual(volumeWrites, [0.5], "an unconverted playlist still corrects to its normalized level");
   } finally {
     globalThis.libWrapper = previousLibWrapper;
+    foundry.audio.AudioHelper = previousAudioHelper;
   }
 });
 
@@ -1511,12 +1536,17 @@ test("playing-only embedded playlist updates do not reapply the live personal mi
     document: globalThis.document,
     user: game.user,
     users: game.users,
+    settings: game.settings,
   };
   const user = { id: "embedded-volume-user", name: "Embedded Volume User", isGM: false, active: true };
   const users = [user];
   users.get = (id) => users.find((entry) => entry.id === id);
   game.user = user;
   game.users = users;
+  // Only a player using the personal mix has a level of their own to reapply.
+  game.settings = {
+    get: (_module, key) => key === "personalPlaylistVolumeEnabled" ? true : (key.startsWith("personal") ? {} : false),
+  };
   foundry.audio.AudioHelper = {
     inputToVolume: (value) => value,
     volumeToInput: (value) => value,
@@ -1578,6 +1608,7 @@ test("playing-only embedded playlist updates do not reapply the live personal mi
     foundry.audio.AudioHelper = previous.audioHelper;
     game.user = previous.user;
     game.users = previous.users;
+    game.settings = previous.settings;
     if (typeof previous.document === "undefined") delete globalThis.document;
     else globalThis.document = previous.document;
   }

@@ -236,18 +236,19 @@
         {{/with}}
         {{/if}}
     </div>
-    <div class="sos-volume-col sos-playlist-volume-col" data-playlist-id="{{ playlistId }}">
+    <div class="sos-volume-col sos-playlist-volume-col" data-playlist-id="{{ playlistId }}"
+         data-tooltip="{{ sos.playlistVolumeTooltip }}">
         <span class="sos-vol-label-wrap sos-volume-compact-label">
             <span class="sos-vol-label">Playlist</span>
             <span class="sos-vol-sublabel">Volume</span>
         </span>
         <i class="volume-icon fa-solid fa-volume-low" inert></i>
         <range-picker class="sos-playlist-volume-slider"
-                      name="normalizedVolume-{{ playlistId }}"
-                      value="{{ sos.normalizedVolume }}"
+                      name="playlistVolume-{{ playlistId }}"
+                      value="{{ sos.playlistVolume }}"
                       min="0" max="1" step="0.05"
                       data-playlist-id="{{ playlistId }}"
-                      {{#unless sos.isGM}}disabled{{/unless}}>
+                      {{#if sos.playlistVolumeLocked}}disabled{{/if}}>
         </range-picker>
     </div>
     {{#if sos.showPersonalVolumeRow}}

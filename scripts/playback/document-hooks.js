@@ -15,7 +15,6 @@ import {
   applyPersonalAudioMixToActiveSounds,
   syncEmbeddedSoundVolumeControls,
   syncPersonalTrackVolumeControls,
-  syncPersonalTrackVolumeControlsForPlaylist,
   syncPlaylistVolumeControls,
   syncSoundVolumeControls,
 } from "../personal-audio-mix.js";
@@ -53,7 +52,7 @@ export function registerPlaybackDocumentHooks() {
       Object.prototype.hasOwnProperty.call(changes ?? {}, "playing") ||
       Object.prototype.hasOwnProperty.call(changes ?? {}, "mode") ||
       Object.prototype.hasOwnProperty.call(changes ?? {}, "sounds") ||
-      foundry.utils.hasProperty(changes ?? {}, `flags.${MODULE_ID}.normalizedVolume`) ||
+      foundry.utils.hasProperty(changes ?? {}, `flags.${MODULE_ID}.playlistVolume`) ||
       foundry.utils.hasProperty(changes ?? {}, `flags.${MODULE_ID}.soundscapeMode`) ||
       foundry.utils.hasProperty(changes ?? {}, `flags.${MODULE_ID}.${PlaybackClock.FLAG_KEY}`);
     if (!relevant) return;
@@ -85,10 +84,9 @@ export function registerPlaybackDocumentHooks() {
       options,
     });
     syncEmbeddedSoundVolumeControls(playlist, changes, "playlist embedded volume update");
-    if (foundry.utils.hasProperty(changes ?? {}, `flags.${MODULE_ID}.normalizedVolume`)) {
-      syncPlaylistVolumeControls(playlist, "playlist document volume update");
-      syncPersonalTrackVolumeControlsForPlaylist(playlist, "playlist document volume update");
-      applyPersonalAudioMixToActiveSounds(playlist);
+    // The mixer ramps the master node; only the visible sliders follow here.
+    if (foundry.utils.hasProperty(changes ?? {}, `flags.${MODULE_ID}.playlistVolume`)) {
+      syncPlaylistVolumeControls(playlist, "playlist volume update");
     }
     if (foundry.utils.hasProperty(changes ?? {}, `flags.${MODULE_ID}.${PlaybackClock.FLAG_KEY}`)) {
       ui.playlists?.render({ parts: ["playing"] });

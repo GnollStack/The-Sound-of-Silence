@@ -40,7 +40,7 @@ import { registerTransitionReplicationHooks } from "../playlist/transition-repli
 import { registerSoundPlaybackWrappers } from "../playback/sound-wrappers.js";
 import { registerCrossfadePreloadHooks } from "../playback/preload-coordinator.js";
 import { registerShuffleHooks } from "../playlist/shuffle-hooks.js";
-import { registerNormalizationHooks } from "../volume/normalization-hooks.js";
+import { registerVolumeMigrationHooks } from "../volume/volume-migration.js";
 import { registerPlaybackAuthorityHooks } from "../playback/authority-coordinator.js";
 import { Mixer, registerMixerHooks } from "../volume/mixer.js";
 
@@ -121,8 +121,8 @@ export function registerLifecycleHooks() {
     Mixer.sweep("ready");
     registerShuffleHooks();
     registerSoundscapePlaylistHooks();
-    registerNormalizationHooks();
     registerPlaybackAuthorityHooks();
+    registerVolumeMigrationHooks();
     bootstrapSilenceGapRecovery().catch((err) =>
       debug("[Silence] Ready recovery failed:", err?.message ?? err)
     );

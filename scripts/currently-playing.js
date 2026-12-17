@@ -11,6 +11,7 @@ import { PlaybackClock } from "./playback-clock.js";
 import { State } from "./state-manager.js";
 import { findSoundById } from "./sound-cache.js";
 import { setRangePickerValueSilently } from "./personal-audio-mix.js";
+import { Mixer } from "./volume/mixer.js";
 import {
     breakLoopWithin,
     nextSegmentWithin,
@@ -951,9 +952,14 @@ async function _wrapPreparePlayingContext(wrapped, context, options) {
 
         const loopConfig = Flags.getLoopConfig(ps);
         const looper = State.getActiveLooper(ps);
-        const normEnabled = Flags.getPlaylistFlag(playlist, "volumeNormalizationEnabled");
+        // A playlist still on volume normalization shows its old level, locked,
+        // until the controller converts it the next time it stops.
+        const normEnabled = Flags.isLegacyNormalized(playlist);
         const hasOverride = Flags.getSoundFlag(ps, "allowVolumeOverride");
-        const normalizedVolume = Flags.getPlaylistFlag(playlist, "normalizedVolume") ?? 0.5;
+        const playlistVolume = normEnabled
+            ? Flags.getPlaylistFlag(playlist, "normalizedVolume") ?? 0.5
+            : Flags.getPlaylistFlag(playlist, "playlistVolume") ?? 1;
+        const lockedTooltip = "This playlist's volume settings are updated the next time it stops playing.";
         const personalVolumeEnabled = Flags.isPersonalAudioMixEnabled();
         const personalVolume = Flags.getPersonalPlaylistVolume(playlist, {
             fallbackSound: ps,
@@ -1054,9 +1060,9 @@ async function _wrapPreparePlayingContext(wrapped, context, options) {
             soundscapePolyphony,
 
             // Normalization
-            playlistNormalizationEnabled: !!normEnabled,
-            normalizationEnabled: !!(normEnabled && !hasOverride),
-            normalizedVolume,
+            playlistVolume,
+            playlistVolumeLocked: normEnabled,
+            playlistVolumeTooltip: normEnabled ? lockedTooltip : "Playlist Volume: scales every track in this playlist, for everyone.",
             personalVolumeEnabled,
             personalVolume,
             personalTrackVolume,
@@ -1070,10 +1076,10 @@ async function _wrapPreparePlayingContext(wrapped, context, options) {
             playlistMode: _getSyntheticPlaylistMode(playlist),
         };
 
-        // Non-GM clients cannot persist shared track mix while normalization owns the playlist.
-        if (soundCtx.sos.normalizationEnabled && soundCtx.volume && !soundCtx.sos.personalVolumeEnabled) {
-            soundCtx.volume.managed = true;
-            soundCtx.volume.disabled = !soundCtx.sos.isGM;
+        // An unconverted playlist still forces one level on its tracks.
+        if (normEnabled && !hasOverride && soundCtx.volume && !soundCtx.sos.personalVolumeEnabled) {
+            soundCtx.volume.disabled = true;
+            soundCtx.volume.dataset = { ...soundCtx.volume.dataset, tooltip: lockedTooltip };
         }
     }
 
@@ -1089,9 +1095,10 @@ async function _wrapPreparePlayingContext(wrapped, context, options) {
         }
         soundCtx.sos.showPlaylistHeader = isPlaylistGroupStart;
         soundCtx.sos.isPlaylistGroupStart = isPlaylistGroupStart;
+        // Playlist Volume is the GM's control; players are not shown a slider they cannot move.
         soundCtx.sos.showPlaylistVolumeRow = !!(
-            soundCtx.sos.playlistNormalizationEnabled &&
-            !soundCtx.sos.personalVolumeEnabled &&
+            soundCtx.sos.isGM &&
+            !soundCtx.sos.isSilenceGap &&
             !soundCtx.sos.showProceduralCard &&
             (!soundCtx.sos.soundscapeActive || isPlaylistGroupStart)
         );
@@ -1578,6 +1585,9 @@ function _onRenderPlaylistDirectory(app, html, context, options) {
     cp.removeEventListener("change", _handlePlaylistVolumeChange);
     cp.addEventListener("change", _handlePlaylistVolumeChange);
 
+    cp.removeEventListener("input", _handlePlaylistVolumeInput);
+    cp.addEventListener("input", _handlePlaylistVolumeInput);
+
     cp.removeEventListener("change", _handlePersonalPlaylistVolumeChange);
     cp.addEventListener("change", _handlePersonalPlaylistVolumeChange);
 
@@ -1735,12 +1745,30 @@ const _handlePlaylistVolumeChange = foundry.utils.debounce(async (event) => {
 
     const playlistId = slider.dataset.playlistId;
     const playlist = game.playlists.get(playlistId);
-    if (!playlist || !game.user.isGM) return;
+    if (!playlist || !game.user.isGM || Flags.isLegacyNormalized(playlist)) return;
 
-    const newVolume = parseFloat(slider.value);
-    debug(`[CurrentlyPlaying] Setting normalized volume for "${playlist.name}" to ${newVolume}`);
-    await playlist.setFlag(MODULE_ID, "normalizedVolume", newVolume);
+    const newVolume = _clampVolumeInput(slider.value, 1);
+    debug(`[CurrentlyPlaying] Setting Playlist Volume for "${playlist.name}" to ${newVolume}`);
+    await playlist.setFlag(MODULE_ID, "playlistVolume", newVolume);
 }, 100);
+
+/**
+ * Move this client's master node while the GM drags Playlist Volume, so the
+ * slider is heard at once. The saved value reaches every client on change.
+ */
+function _handlePlaylistVolumeInput(event) {
+    const slider = event.target.closest?.(".sos-playlist-volume-slider");
+    if (!slider) return;
+
+    const playlist = game.playlists.get(slider.dataset.playlistId);
+    if (!playlist || !game.user.isGM || Flags.isLegacyNormalized(playlist)) return;
+
+    const position = _clampVolumeInput(slider.value, 1);
+    Mixer.applyPlaylistVolume(playlist, {
+        gain: foundry.audio.AudioHelper.inputToVolume(position),
+        rampMs: 60,
+    });
+}
 
 function _clampVolumeInput(value, fallback = 1) {
     const num = Number(value);
