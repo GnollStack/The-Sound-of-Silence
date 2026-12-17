@@ -41,6 +41,7 @@ import { registerVolumeMigrationHooks } from "../volume/volume-migration.js";
 import { registerPlaybackAuthorityHooks } from "../playback/authority-coordinator.js";
 import { Mixer, registerMixerHooks } from "../volume/mixer.js";
 import { bootstrapDuck, registerDuckKeybinding } from "../volume/duck.js";
+import { registerVolumeApiHooks } from "../volume/volume-api.js";
 
 export function registerLifecycleHooks() {
   Hooks.once("init", () => {
@@ -119,6 +120,7 @@ export function registerLifecycleHooks() {
     registerPlaylistAdvanceWrappers();
     registerSoundPlaybackWrappers();
     registerMixerHooks();
+    registerVolumeApiHooks();
     // Media that started before the play wrapper existed is routed now.
     Mixer.sweep("ready");
     // A client that joins while the GM's Duck is on starts ducked.

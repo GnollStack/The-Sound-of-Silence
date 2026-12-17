@@ -1557,14 +1557,24 @@ async function runScenario(api, scenario, runId, {
       });
       const [sound] = Array.from(playlist.sounds);
 
+      // The 14.16.0 normalization keys now set Playlist Volume.
+      await api.updatePlaylistConfig(playlist, { volumeNormalizationEnabled: true, normalizedVolume: 0.35 });
+      const mappedPlaylistVolume = playlist.getFlag(MODULE_ID, "playlistVolume");
+      const legacyKeysWritten =
+        playlist.getFlag(MODULE_ID, "normalizedVolume") !== undefined ||
+        playlist.getFlag(MODULE_ID, "volumeNormalizationEnabled") === true;
+
       await api.updatePlaylistConfig(playlist, {
         normalizedVolume: 5,
         customAutoFadeMs: -25,
         soundscapeMaxPolyphony: 99,
         crossfade: "invalid-boolean",
       });
-      record(tests, "public playlist config clamps normalized volume", () =>
-        Flags.getPlaylistFlag(playlist, "normalizedVolume") === 1
+      record(tests, "public playlist config maps the old normalization level to Playlist Volume and clamps it", () =>
+        mappedPlaylistVolume === 0.35 &&
+        !legacyKeysWritten &&
+        playlist.getFlag(MODULE_ID, "playlistVolume") === 1 &&
+        api.getPlaylistConfig(playlist).normalizedVolume === 1
       );
       record(tests, "public playlist config preserves the zero lower bound", () =>
         Flags.getPlaylistFlag(playlist, "customAutoFadeMs") === 0

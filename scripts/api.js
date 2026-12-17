@@ -37,6 +37,8 @@ import {
 import { State, cleanupPlaylistState } from "./state-manager.js";
 import { Integrations } from "./integrations.js";
 import { Mixer } from "./volume/mixer.js";
+import { createDuckApi, createVolumeApi } from "./volume/volume-api.js";
+import { mapLegacyVolumeConfig } from "./core-helpers.js";
 
 /**
  * Public API for The Sound of Silence module
@@ -71,6 +73,26 @@ class SoundOfSilenceAPI {
          * @type {{version: number, actions: object, getAvailability: Function}}
          */
         this.diagnostics = createSoundOfSilenceDiagnostics(this);
+
+        /**
+         * Track and Playlist Volume as slider positions (0-1):
+         * getTrack, setTrack, getPlaylist, setPlaylist, describe.
+         * @example
+         * await api.volume.setPlaylist(playlist, 0.6);
+         * console.log(api.volume.describe(sound)); // {track, playlist, duck, channel, gain}
+         */
+        this.volume = createVolumeApi();
+
+        /**
+         * Duck: lower the music while something else should be heard.
+         * set, toggle and isActive use the GM's switch for everyone;
+         * hold and release duck this client only; state reports both.
+         * @example
+         * await api.duck.set(true);
+         * api.duck.hold("narration", { level: 0.3, fadeMs: 400 });
+         * api.duck.release("narration");
+         */
+        this.duck = createDuckApi();
     }
 
     /**
@@ -100,7 +122,10 @@ class SoundOfSilenceAPI {
         if (!(playlist instanceof Playlist)) {
             throw new TypeError("Expected Playlist document");
         }
-        return Flags.getPlaylistFlags(playlist);
+        const config = Flags.getPlaylistFlags(playlist);
+        if (Flags.isLegacyNormalized(playlist)) return config;
+        // Playlist Volume replaced normalization; the old key reads the new level.
+        return { ...config, normalizedVolume: config.playlistVolume };
     }
 
     /**
@@ -128,10 +153,12 @@ class SoundOfSilenceAPI {
             throw new Error(`Invalid config keys: ${invalidKeys.join(', ')}`);
         }
 
+        // Configuration written for volume normalization sets Playlist Volume.
+        const mapped = mapLegacyVolumeConfig(updates, { legacy: Flags.isLegacyNormalized(playlist) });
         const current = Flags.getPlaylistFlags(playlist);
-        const validated = Flags.validatePlaylistFlags({ ...current, ...updates });
+        const validated = Flags.validatePlaylistFlags({ ...current, ...mapped });
         const sanitizedUpdates = Object.fromEntries(
-            Object.keys(updates).map((key) => [key, validated[key]])
+            Object.keys(mapped).map((key) => [key, validated[key]])
         );
 
         return playlist.update({
@@ -547,7 +574,9 @@ class SoundOfSilenceAPI {
             'loopIteration',
             'loopEnd',
             'silenceStart',
-            'silenceEnd'
+            'silenceEnd',
+            'volumeChanged',
+            'duckChanged'
         ];
 
         if (!validEvents.includes(event)) {

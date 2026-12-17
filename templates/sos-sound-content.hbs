@@ -202,6 +202,11 @@
 </div>
 {{/if}}
 
+<div class="sos-volume-audience {{#if sos.volumeAudience.everyone}}sos-volume-audience-everyone{{/if}}"
+     data-tooltip="{{ sos.volumeAudience.tooltip }}">
+    <i class="fa-solid {{ sos.volumeAudience.icon }}" inert></i>
+    <span>{{ sos.volumeAudience.label }}</span>
+</div>
 <div class="sos-volume-columns {{#unless sos.showPlaylistVolumeRow}}sos-volume-single{{/unless}}">
     <div class="sos-volume-col sos-track-volume-col">
         <span class="sos-vol-label-wrap sos-volume-compact-label">
@@ -212,6 +217,7 @@
         {{#with volume}}
         {{ formInput field classes="sound-volume" value=modifier dataset=dataset aria=aria disabled=disabled }}
         {{/with}}
+        <output class="sos-vol-percent">{{ sos.trackVolumePercent }}</output>
     </div>
     {{#if sos.showPlaylistVolumeRow}}
     <div class="sos-volume-col sos-playlist-volume-col" data-playlist-id="{{ playlistId }}"
@@ -228,6 +234,7 @@
                       data-playlist-id="{{ playlistId }}"
                       {{#if sos.playlistVolumeLocked}}disabled{{/if}}>
         </range-picker>
+        <output class="sos-vol-percent">{{ sos.playlistVolumePercent }}</output>
     </div>
     {{/if}}
 </div>

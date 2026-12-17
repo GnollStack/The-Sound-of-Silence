@@ -2,6 +2,7 @@
  * @file volume-controls.js
  * @description Keeps the visible Track and Playlist Volume sliders in step with their documents.
  */
+import { formatVolumePercent } from "../core-helpers.js";
 import { Flags } from "../flag-service.js";
 import { debug } from "../utils.js";
 
@@ -45,8 +46,21 @@ export function setRangePickerValueSilently(rangePicker, value) {
   }
 }
 
+/**
+ * Write the percent readout that sits beside a slider in its volume column.
+ * @param {HTMLElement} rangePicker
+ * @param {number} value Slider position, 0-1.
+ */
+export function syncVolumeReadout(rangePicker, value) {
+  const readout = rangePicker?.closest?.(".sos-volume-col")?.querySelector?.(".sos-vol-percent");
+  if (!readout || !Number.isFinite(value)) return;
+  const text = formatVolumePercent(value);
+  if (readout.textContent !== text) readout.textContent = text;
+}
+
 function _setRangePickerValue(rangePicker, value) {
   if (!rangePicker || !Number.isFinite(value)) return false;
+  syncVolumeReadout(rangePicker, value);
 
   let changed = false;
   if (Number(rangePicker.value) !== value) {

@@ -13,4 +13,5 @@ import "./v14-only-release.test.js";
 import "./diagnostics-contract.test.js";
 import "./mixer.test.js";
 import "./duck.test.js";
+import "./volume-api.test.js";
 import "./volume-migration.test.js";

@@ -227,6 +227,39 @@ export function planVolumeMigration({ enabled, normalizedVolume, sounds, toGain 
 }
 
 /**
+ * Translate playlist configuration written for volume normalization, which
+ * Playlist Volume replaced. `normalizedVolume` becomes `playlistVolume`, unless
+ * the caller also gave `playlistVolume`, and the on/off key is dropped: the
+ * level always applies now. A playlist not yet converted keeps its legacy keys.
+ * @param {object} updates Playlist configuration keys to write.
+ * @param {object} [options]
+ * @param {boolean} [options.legacy=false] Whether the playlist is still on normalization.
+ * @returns {object} A new object; `updates` is not changed.
+ */
+export function mapLegacyVolumeConfig(updates, { legacy = false } = {}) {
+  const mapped = { ...updates };
+  if (legacy) return mapped;
+
+  if (Object.prototype.hasOwnProperty.call(mapped, "normalizedVolume")) {
+    if (!Object.prototype.hasOwnProperty.call(mapped, "playlistVolume")) {
+      mapped.playlistVolume = mapped.normalizedVolume;
+    }
+    delete mapped.normalizedVolume;
+  }
+  delete mapped.volumeNormalizationEnabled;
+  return mapped;
+}
+
+/**
+ * A slider position as the percent shown beside a volume slider.
+ * @param {unknown} position 0-1.
+ * @returns {string} For example "40%".
+ */
+export function formatVolumePercent(position) {
+  return `${Math.round(clampUnit(position, 0) * 100)}%`;
+}
+
+/**
  * Enumerate an API object's own properties and prototype methods.
  * @param {object|null|undefined} api
  * @returns {string[]}

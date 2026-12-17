@@ -12,6 +12,8 @@ import { State } from "./state-manager.js";
 import { findSoundById } from "./sound-cache.js";
 import { Mixer } from "./volume/mixer.js";
 import { Duck } from "./volume/duck.js";
+import { syncVolumeReadout } from "./volume/volume-controls.js";
+import { formatVolumePercent } from "./core-helpers.js";
 import {
     breakLoopWithin,
     nextSegmentWithin,
@@ -39,6 +41,22 @@ const PLAYLIST_SCROLL_TARGETS = Object.freeze({
 });
 
 const SOUNDSCAPE_MODE_ICON = { icon: "fa-solid fa-dice-d20", label: "Soundscape" };
+
+/** Who hears a change made with the volume sliders of a card. */
+const VOLUME_AUDIENCE = Object.freeze({
+    everyone: Object.freeze({
+        everyone: true,
+        label: "Everyone",
+        icon: "fa-users",
+        tooltip: "These sliders set the volume every player hears.",
+    }),
+    onlyYou: Object.freeze({
+        everyone: false,
+        label: "Only you",
+        icon: "fa-user",
+        tooltip: "This slider changes the track for you only. It lasts until the GM changes the track's volume or you reload.",
+    }),
+});
 
 function _getScrollElement(root, selector) {
     if (!root) return null;
@@ -1056,7 +1074,11 @@ async function _wrapPreparePlayingContext(wrapped, context, options) {
             proceduralGroup,
             soundscapePolyphony,
 
-            // Normalization
+            // Volume. An owner's Track slider is saved for every client;
+            // anyone else's is Foundry's local, unsaved change.
+            volumeAudience: ps.isOwner ? VOLUME_AUDIENCE.everyone : VOLUME_AUDIENCE.onlyYou,
+            trackVolumePercent: formatVolumePercent(foundry.audio.AudioHelper.volumeToInput(ps.volume)),
+            playlistVolumePercent: formatVolumePercent(playlistVolume),
             playlistVolume,
             playlistVolumeLocked: normEnabled,
             playlistVolumeTooltip: normEnabled ? lockedTooltip : "Playlist Volume: scales every track in this playlist, for everyone.",
@@ -1572,6 +1594,9 @@ function _onRenderPlaylistDirectory(app, html, context, options) {
     cp.removeEventListener("input", _handlePlaylistVolumeInput);
     cp.addEventListener("input", _handlePlaylistVolumeInput);
 
+    cp.removeEventListener("input", _handleVolumeReadoutInput);
+    cp.addEventListener("input", _handleVolumeReadoutInput);
+
     // Keep wheel scrolling pinned to the combined Currently Playing list even
     // when the pointer is over a card control or another module captures the sidebar.
     cp.removeEventListener("wheel", _handleCurrentlyPlayingWheel);
@@ -1749,6 +1774,15 @@ function _handlePlaylistVolumeInput(event) {
         gain: foundry.audio.AudioHelper.inputToVolume(position),
         rampMs: 60,
     });
+}
+
+/** Keep the percent beside a Track or Playlist slider in step while it is dragged. */
+function _handleVolumeReadoutInput(event) {
+    const picker = event.target.closest?.(".sos-volume-col range-picker");
+    if (!picker) return;
+    // The inner input has the new value before the range-picker reports it.
+    const value = event.target.matches?.("input") ? event.target.value : picker.value;
+    syncVolumeReadout(picker, Number(value));
 }
 
 function _clampVolumeInput(value, fallback = 1) {

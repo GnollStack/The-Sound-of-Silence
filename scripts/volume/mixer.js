@@ -90,6 +90,24 @@ function applyDuckLevel(fadeMs) {
   return level;
 }
 
+/**
+ * Change the holds, ramp to the level they resolve to, and tell listeners on
+ * this client when the level or the set of holds is different afterwards.
+ * @param {() => void} change
+ * @param {number} fadeMs
+ * @returns {number} The level now in effect.
+ */
+function changeDuckHolds(change, fadeMs) {
+  const before = `${resolveDuckLevel(duckHolds.values())}|${Array.from(duckHolds.keys()).join("|")}`;
+  change();
+  const level = applyDuckLevel(fadeMs);
+  const holds = Array.from(duckHolds.keys());
+  if (before !== `${level}|${holds.join("|")}`) {
+    Hooks.callAll(`${MODULE_ID}.duckChanged`, { ducked: level < 1, level, holds, fadeMs });
+  }
+  return level;
+}
+
 export const Mixer = {
   /**
    * Send a playlist sound through its playlist's master node. A track that
@@ -199,8 +217,7 @@ export const Mixer = {
      * @returns {number} The level now in effect.
      */
     hold(key, { level = 0.3, fadeMs = DEFAULT_RAMP_MS } = {}) {
-      duckHolds.set(String(key), clampUnit(level, 1));
-      return applyDuckLevel(fadeMs);
+      return changeDuckHolds(() => duckHolds.set(String(key), clampUnit(level, 1)), fadeMs);
     },
 
     /**
@@ -210,13 +227,20 @@ export const Mixer = {
      * @returns {number} The level now in effect.
      */
     release(key, { fadeMs = DEFAULT_RAMP_MS } = {}) {
-      duckHolds.delete(String(key));
-      return applyDuckLevel(fadeMs);
+      return changeDuckHolds(() => duckHolds.delete(String(key)), fadeMs);
     },
 
     /** @returns {number} The level the current holds resolve to. */
     level() {
       return resolveDuckLevel(duckHolds.values());
+    },
+
+    /**
+     * @param {string} channel "music", "environment" or "interface".
+     * @returns {number} The duck gain sounds on that channel get; 1 for a channel that is not ducked.
+     */
+    levelFor(channel) {
+      return DUCKED_CHANNELS.has(channel) ? resolveDuckLevel(duckHolds.values()) : 1;
     },
 
     /** @returns {string[]} */
