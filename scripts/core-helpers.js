@@ -177,6 +177,39 @@ export function rampValueAt(ramp, now) {
 }
 
 /**
+ * Plan the one-time conversion of a playlist from volume normalization, where
+ * every track was forced to one level, to a master Playlist Volume. The level
+ * moves into Playlist Volume and the tracks go to full, so the playlist sounds
+ * the same and its slider keeps its position and range.
+ * @param {object} input
+ * @param {boolean} input.enabled Whether normalization is on for the playlist.
+ * @param {number} input.normalizedVolume The normalization slider position, 0-1.
+ * @param {Array<{id: string, volume: number, isSilenceGap?: boolean, allowVolumeOverride?: boolean, normalizedVolumeOverride?: number|null}>} input.sounds
+ * @param {(position: number) => number} input.toGain Foundry's slider curve.
+ * @returns {{playlistVolume: number, newTrackVolume: number, sounds: Array<{id: string, volume: number}>}|null}
+ *   Null when the playlist does not use normalization.
+ */
+export function planVolumeMigration({ enabled, normalizedVolume, sounds, toGain } = {}) {
+  if (enabled !== true) return null;
+
+  const position = clampUnit(normalizedVolume, 0.5);
+  const level = clampUnit(toGain(position), 1);
+  const planned = [];
+  for (const sound of sounds ?? []) {
+    // A track that ignores the playlist level keeps its own volume and flag.
+    if (!sound?.id || sound.isSilenceGap || sound.allowVolumeOverride) continue;
+
+    // A GM edit made under normalization held until the playlist level changed.
+    const snapshot = sound.normalizedVolumeOverride;
+    const hasOwnLevel = snapshot !== null && snapshot !== undefined &&
+      Number.isFinite(Number(snapshot)) && Math.abs(Number(snapshot) - position) < 0.0001;
+    const volume = hasOwnLevel && level > 0 ? clampUnit(Number(sound.volume) / level, 1) : 1;
+    planned.push({ id: sound.id, volume });
+  }
+  return { playlistVolume: position, newTrackVolume: 1, sounds: planned };
+}
+
+/**
  * Enumerate an API object's own properties and prototype methods.
  * @param {object|null|undefined} api
  * @returns {string[]}

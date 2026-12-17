@@ -95,6 +95,7 @@ const FlagSchemas = {
         volumeNormalizationEnabled: { type: Boolean, default: false },
         normalizedVolume: { type: Number, default: 0.5, min: 0, max: 1.0 },
         playlistVolume: { type: Number, default: 1, min: 0, max: 1 },
+        newTrackVolume: { type: Number, default: null, min: 0, max: 1 },
         soundscapeMode: { type: Boolean, default: false },
         soundscapeMaxPolyphony: { type: Number, default: 4, min: 1, max: 16 },
         soundscapeGroups: { type: Array, default: [], sanitize: sanitizeSoundscapeGroups },
@@ -779,6 +780,28 @@ class FlagService {
     }
 
     /**
+     * Whether a playlist still carries volume normalization from before the
+     * mixer. Such a playlist keeps one forced level per track until the
+     * controller converts it, which happens while it is not playing.
+     * @param {Playlist} playlist
+     * @returns {boolean}
+     */
+    isLegacyNormalized(playlist) {
+        return !!playlist && this.getPlaylistFlag(playlist, "volumeNormalizationEnabled") === true;
+    }
+
+    /**
+     * Whether this client sets a track's gain itself instead of leaving it at
+     * the document volume Foundry applies: a legacy normalized playlist, or a
+     * player using the personal mix.
+     * @param {PlaylistSound} ps
+     * @returns {boolean}
+     */
+    overridesTrackGain(ps) {
+        return this.isLegacyNormalized(ps?.parent) || this.isPersonalAudioMixEnabled();
+    }
+
+    /**
      * Gain of a playlist's master stage in the mixer. Playlist Volume is saved
      * as a slider position. A playlist still on volume normalization carries
      * its level in each sound's own target, so its master stays at 1.
@@ -787,7 +810,7 @@ class FlagService {
      */
     getPlaylistVolumeGain(playlist) {
         if (!playlist) return 1;
-        if (this.getPlaylistFlag(playlist, "volumeNormalizationEnabled")) return 1;
+        if (this.isLegacyNormalized(playlist)) return 1;
         const position = this._clampVolume(this.getPlaylistFlag(playlist, "playlistVolume"), 1);
         return this._clampVolume(foundry.audio.AudioHelper.inputToVolume(position), 1);
     }
