@@ -855,8 +855,8 @@ class SoundOfSilenceAPI {
 
     _isRemoteDiagnosticsGateOpen() {
         try {
-            return Boolean(game.settings?.get(this.ID, "debug")) &&
-                Boolean(game.settings?.get(this.ID, "enableMcpDiagnostics"));
+            return game.settings?.get(this.ID, "debug") === true &&
+                game.settings?.get(this.ID, "enableMcpDiagnostics") === true;
         } catch (_) {
             return false;
         }
@@ -864,14 +864,14 @@ class SoundOfSilenceAPI {
 
     _resolveActiveGMUser(userId) {
         const user = this._resolveActiveUser(userId);
-        if (!user?.isGM) return null;
+        if (user?.isGM !== true) return null;
         return user;
     }
 
     _resolveActiveUser(userId) {
         if (typeof userId !== "string" || !userId.trim()) return null;
-        const user = game.users?.get?.(userId.trim());
-        if (!user || user.active === false) return null;
+        const user = game.users?.get?.(userId);
+        if (!user || user.id !== userId || user.active !== true) return null;
         return user;
     }
 
@@ -1270,7 +1270,7 @@ class SoundOfSilenceAPI {
     async _answerClientSettingQuery(data = {}, { user = null } = {}) {
         if (!this._resolveActiveGMUser(user?.id)) throw new Error("only an active GM may change a diagnostics client setting");
 
-        const diagnosticsEnabled = Boolean(game.settings?.get(this.ID, "enableMcpDiagnostics"));
+        const diagnosticsEnabled = game.settings?.get(this.ID, "enableMcpDiagnostics") === true;
         const allowed = data.key === "soundscapeProceduralSyncEnabled" && typeof data.value === "boolean";
         let success = false;
         let errorMessage = null;

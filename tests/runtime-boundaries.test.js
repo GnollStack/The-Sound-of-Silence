@@ -272,7 +272,10 @@ test("client diagnostics stop only marked fixtures belonging to the current worl
   const previous = { game: globalThis.game, ui: globalThis.ui, canvas: globalThis.canvas };
   const calls = [];
   const makePlaylist = (id, marker, name = `SoS MCP Test - ${id}`) => ({
-    id, name, playing: false, sounds: [{ playing: true }],
+    id, name, playing: false, sounds: [{
+      playing: true, name: "Tone",
+      getFlag() { return marker && { ...marker, kind: "sound", fixtureName: "Tone" }; },
+    }],
     getFlag() { return marker; },
     async stopAll() { calls.push(`stop:${id}`); },
   });
@@ -280,7 +283,7 @@ test("client diagnostics stop only marked fixtures belonging to the current worl
   globalThis.game = {
     ...previous.game, world: { id: "test-world" }, folders: [],
     playlists: [
-      makePlaylist("owned", marker),
+      makePlaylist("owned", marker, marker.fixtureName),
       makePlaylist("user", undefined, "Campaign Music"),
       makePlaylist("other-run", { ...marker, runId: "other" }),
       makePlaylist("other-world", { ...marker, worldId: "other" }),

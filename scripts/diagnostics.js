@@ -82,7 +82,7 @@ const MODULE_ASSETS = Object.freeze([
 const VALIDATION_KINDS = ["playlistFlags", "soundFlags", "loopConfig"];
 const TIME_PATTERN = /^\d{1,3}:\d{2}(?:\.\d{1,3})?$/;
 const SOCKET_CHANNEL = `module.${MODULE_ID}`;
-const CLIENT_EVIDENCE_MAX_CHARS = 15000;
+const CLIENT_EVIDENCE_MAX_BYTES = 16000;
 const CLIENT_EVIDENCE_MAX_SOUNDS = 30;
 const CLIENT_EVIDENCE_MAX_SOUNDSCAPES = 10;
 
@@ -139,8 +139,8 @@ export function createSoundOfSilenceDiagnostics(api) {
 function clientEvidence(api) {
   try {
     return buildClientEvidence(api);
-  } catch (err) {
-    return { success: false, reason: err instanceof Error ? err.message : String(err) };
+  } catch {
+    return { success: false, reason: "Local audio state unavailable." };
   }
 }
 
@@ -148,15 +148,21 @@ function clientEvidence(api) {
 function buildClientEvidence(api) {
   const local = api._gatherLocalDiagnostics({ playlistIds: [] });
   const evidence = {
-    user: { id: local.client.userId, name: local.client.userName, isGM: local.client.isGM },
-    scene: { id: canvas?.scene?.id ?? null, name: canvas?.scene?.name ?? null, ready: Boolean(canvas?.ready) },
+    success: true,
+    user: { id: local.client.userId, isGM: local.client.isGM },
+    scene: { id: canvas?.scene?.id ?? null, ready: Boolean(canvas?.ready) },
     runtime: {
       moduleVersion: game.modules?.get(MODULE_ID)?.version ?? null,
       foundryVersion: game.version ?? null,
       clientInstanceId: local.client.clientInstanceId,
-      socketId: local.client.socketId,
     },
-    settings: getSettingsSnapshot(),
+    // The full mixer maps and transport identity belong only to the gated collector.
+    settings: Object.fromEntries(Object.entries(SETTINGS_SCHEMA)
+      .filter(([, schema]) => schema.type !== "object")
+      .map(([key, schema]) => {
+        const value = getSetting(key);
+        return [key, typeof value === schema.type && (!schema.choices || schema.choices.includes(value)) ? value : null];
+      })),
     moduleState: {
       audio: local.audio,
       audioContexts: local.audioContexts,
@@ -164,7 +170,6 @@ function buildClientEvidence(api) {
       playingSounds: local.playingSounds.slice(0, CLIENT_EVIDENCE_MAX_SOUNDS).map((sound) => ({
         playlistId: sound.playlistId,
         soundId: sound.soundId,
-        soundName: sound.soundName,
         gainValue: sound.gainValue,
         volume: sound.volume,
         isFading: sound.isFading,
@@ -186,13 +191,15 @@ function buildClientEvidence(api) {
       personalAudioMix: { enabled: local.personalAudioMix.enabled, trackOverrideCount: local.personalAudioMix.trackOverrideCount },
     },
   };
-  if (JSON.stringify(evidence).length > CLIENT_EVIDENCE_MAX_CHARS) {
+  const tooLarge = () => new TextEncoder().encode(JSON.stringify(evidence)).length > CLIENT_EVIDENCE_MAX_BYTES;
+  if (tooLarge()) {
     evidence.settings = { truncated: true };
     evidence.moduleState.playingSounds = evidence.moduleState.playingSounds.map(({ playlistId, soundId, contextState }) => ({ playlistId, soundId, contextState }));
     evidence.moduleState.soundscapes = [];
     evidence.moduleState.truncated = true;
   }
-  return { success: true, ...evidence };
+  if (tooLarge()) return { success: false, reason: "Audio evidence exceeds the byte limit." };
+  return evidence;
 }
 
 function withGate(action, fn) {
@@ -226,7 +233,7 @@ function withRefreshGate(action, args, fn) {
 }
 
 function getAvailability() {
-  const activeGMUser = Boolean(game.user?.isGM && game.user?.active !== false);
+  const activeGMUser = Boolean(game.user?.id && game.user.isGM === true && game.user.active === true);
   const debugLogging = getSetting("debug", false) === true;
   const enableMcpDiagnostics = getSetting("enableMcpDiagnostics", false) === true;
   const mutationEnabled = enableMcpDiagnostics;
@@ -720,11 +727,11 @@ async function validateAssets(args = {}) {
   const errors = [];
 
   for (const path of MODULE_ASSETS.slice(0, maxChecks)) {
-    const url = `modules/${MODULE_ID}/${path}`;
+    const url = foundry.utils.getRoute(`modules/${MODULE_ID}/${path}`);
     let ok = false;
     let status = null;
     try {
-      const response = await fetch(url, { method: "GET", cache: "no-store" });
+      const response = await fetch(url + "#foundry-mcp-asset-check", { method: "GET", cache: "no-store" });
       ok = response.ok;
       status = response.status;
     } catch (err) {
@@ -770,7 +777,23 @@ async function refreshClient(args = {}) {
   };
 }
 
-async function runSmokeTests(api) {
+async function runSmokeTests(api, { runId } = {}) {
+  if (runId !== undefined && (typeof runId !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(runId))) {
+    return { success: false, status: "failed", reason: "Invalid smoke runId." };
+  }
+  let result;
+  try {
+    result = smokeChecks(api);
+    result.status = !result.tests.length ? "inconclusive" : result.success ? "passed" : "failed";
+  } catch {
+    result = { success: false, status: "error", reason: "Audio smoke checks could not finish." };
+  }
+  if (runId === undefined) return result;
+  console.info(MODULE_ID + " | runSmokeTests | " + runId + " | " + result.status);
+  return { ...result, runId };
+}
+
+function smokeChecks(api) {
   const tests = [];
   const beforeCounts = getWorldDocumentCounts();
 
@@ -794,7 +817,7 @@ async function runSmokeTests(api) {
   );
   record(tests, "remote diagnostics requires an active GM asker", () => {
     if (typeof api._resolveActiveGMUser !== "function") return false;
-    const activeGM = Array.from(game.users ?? []).find((user) => user?.isGM && user.active !== false);
+    const activeGM = Array.from(game.users ?? []).find((user) => user?.isGM === true && user.active === true);
     if (!activeGM) return false;
     return api._resolveActiveGMUser(activeGM.id)?.id === activeGM.id &&
       api._resolveActiveGMUser("not-a-user") === null;

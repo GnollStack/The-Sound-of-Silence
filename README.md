@@ -304,7 +304,7 @@ https://github.com/GnollStack/The-Sound-of-Silence/releases/latest/download/modu
 
 | Requirement | Version |
 | --- | --- |
-| Foundry VTT | v14 only; verified on 14.367 |
+| Foundry VTT | v14 only; verified on 14.371 |
 | [libWrapper](https://github.com/ruipin/fvtt-lib-wrapper) | Required; 1.13.3.0 or newer, tested with 1.13.5.1 |
 
 ---
@@ -317,7 +317,7 @@ https://github.com/GnollStack/The-Sound-of-Silence/releases/latest/download/modu
 
 </div>
 
-**Foundry VTT:** v14 only; verified on **14.367**. 14.15.7 was the last release for v13.
+**Foundry VTT:** v14 only; verified on **14.371**. 14.15.7 was the last release for v13.
 
 **Game systems:** works in any system; tested in **dnd5e 5.3.3**.
 

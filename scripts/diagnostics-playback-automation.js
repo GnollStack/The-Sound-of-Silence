@@ -100,7 +100,7 @@ export function getClientSyncAutomationScenarios() {
 
 export function getPlaybackFixtureCounts(runId = null) {
   const playlists = getFixturePlaylists(runId);
-  const folders = collectionToArray(game.folders).filter((folder) => isFixtureFolder(folder));
+  const folders = collectionToArray(game.folders).filter((folder) => isFixtureFolder(folder, runId));
   return {
     runId,
     playlists: playlists.length,
@@ -189,7 +189,7 @@ async function runPlaybackAutomation(api, args) {
     : scenarioNames.join(",");
   const cleanupAfter = args.cleanupAfter !== false && args.leaveFixtures !== true;
   const cleanupBefore = args.cleanupBefore !== false;
-  const runId = String(args.runId || foundry.utils.randomID(8));
+  const runId = args.runId === undefined ? foundry.utils.randomID(8) : exactRunId(args.runId);
   const results = [];
   const createdPlaylistIds = [];
   let playlistSidebar = null;
@@ -271,7 +271,7 @@ async function runClientSyncAutomation(api, args = {}) {
   const timeoutMs = normalizeTimeout(args.timeoutMs, 3000, 500, 10000);
   const cleanupAfter = args.cleanupAfter !== false && args.leaveFixtures !== true;
   const cleanupBefore = args.cleanupBefore !== false;
-  const runId = String(args.runId || foundry.utils.randomID(8));
+  const runId = args.runId === undefined ? foundry.utils.randomID(8) : exactRunId(args.runId);
   const results = [];
   const createdPlaylistIds = [];
   let playlistSidebar = null;
@@ -1029,7 +1029,7 @@ async function runClientSyncScenario(api, scenario, runId, { timeoutMs, expected
       });
       await playlist.stopAll();
       await wait(350);
-      await playlist.delete();
+      await deleteOwnedPlaylist(playlist, runId);
       await wait(500);
 
       const collection = await collectDiagnostics({ timeoutMs, playlistIds: [playlistId] });
@@ -3052,15 +3052,17 @@ function summarizeCollection(collection) {
 }
 
 async function cleanupPlaybackFixtures(api, args = {}) {
-  const runId = typeof args.runId === "string" && args.runId.trim() ? args.runId.trim() : null;
+  const runId = args.runId === undefined ? null : exactRunId(args.runId);
   const stopFirst = args.stopFirst !== false;
   const beforeCounts = getWorldDocumentCounts();
   const playlists = getFixturePlaylists(runId);
   let playlistsDeleted = 0;
   let foldersDeleted = 0;
 
+  for (const playlist of playlists) assertPlaylistOwnership(playlist, runId);
   if (stopFirst) {
     for (const playlist of playlists) {
+      assertPlaylistOwnership(playlist, runId);
       try {
         const traceFallback = playlist.getFlag(MODULE_ID, FIXTURE_FLAG)?.scenario === "transitionFallbacks";
         if (traceFallback) await persistFixtureStage(playlist, "fixture-delete-cleanup:before");
@@ -3073,28 +3075,28 @@ async function cleanupPlaybackFixtures(api, args = {}) {
         });
         if (playlist.playing) await playlist.stopAll();
         if (traceFallback) await persistFixtureStage(playlist, "fixture-delete-cleanup:after");
-      } catch (_) {
-        // Keep cleanup best-effort and continue deleting other proven fixtures.
+      } catch (cause) {
+        throw new Error("Fixture stop failed. Preserve the marked run for recovery.", { cause });
       }
     }
   }
 
   for (const playlist of playlists) {
-    if (!isFixturePlaylist(playlist, runId)) continue;
+    assertPlaylistOwnership(playlist, runId);
     if (playlist.getFlag(MODULE_ID, FIXTURE_FLAG)?.scenario === "transitionFallbacks") {
       await persistFixtureStage(playlist, "fixture-delete:before");
     }
-    await playlist.delete();
+    await deleteOwnedPlaylist(playlist, runId);
     playlistsDeleted += 1;
   }
 
-  const folder = getFixtureFolder();
-  if (folder && isFixtureFolder(folder)) {
-    const remaining = collectionToArray(game.playlists).filter((playlist) => playlist.folder?.id === folder.id);
-    if (remaining.length === 0) {
-      await folder.delete();
-      foldersDeleted += 1;
-    }
+  for (const folder of collectionToArray(game.folders).filter((doc) => isFixtureFolder(doc, runId))) {
+    const linked = (doc) => (doc.folder?.id ?? doc.folder) === folder.id;
+    if (collectionToArray(game.playlists).some(linked) || collectionToArray(game.folders).some(linked)) continue;
+    if (!isFixtureFolder(folder, runId)) throw new Error("Fixture folder ownership changed.");
+    await folder.delete({ deleteSubfolders: false, deleteContents: false });
+    if (collectionToArray(game.folders).some((doc) => doc.id === folder.id)) throw new Error("Folder deletion was refused.");
+    foldersDeleted += 1;
   }
 
   return {
@@ -3111,7 +3113,7 @@ async function cleanupPlaybackFixtures(api, args = {}) {
 }
 
 async function createFixturePlaylist(runId, scenario, { mode, fade = 1, flags = {}, sounds = [] } = {}) {
-  const folder = await ensureFixtureFolder();
+  const folder = await ensureFixtureFolder(runId);
   const fixtureName = `${FIXTURE_PREFIX}${scenario} ${runId}`;
   const playlist = await Playlist.create({
     name: fixtureName,
@@ -3281,20 +3283,52 @@ function writeAscii(view, offset, text) {
   }
 }
 
-async function ensureFixtureFolder() {
-  const existing = getFixtureFolder();
+function exactRunId(runId) {
+  if (typeof runId !== "string" || !runId || runId.trim() !== runId) throw new Error("An exact nonempty runId is required.");
+  return runId;
+}
+
+function assertPlaylistOwnership(playlist, runId) {
+  const marker = playlist.getFlag(MODULE_ID, FIXTURE_FLAG);
+  const parentScenario = {
+    "loopWithin-retire": "loopWithin",
+    "loopWithin-skip-intro-startup": "loopWithin",
+    "legacyLoopMigration-blocked": "legacyLoopMigration",
+  }[marker?.scenario];
+  const expectedName = (doc, flag) => doc.name === flag.fixtureName
+    || (marker.scenario === "configurationBoundaries" && doc.name === flag.fixtureName + " Saved");
+  if (!collectionToArray(game.playlists).includes(playlist) || !isFixturePlaylist(playlist, runId)
+    || !marker.runId || !expectedName(playlist, marker)
+    || !collectionToArray(playlist.sounds).every((sound) => {
+      const flag = sound.getFlag(MODULE_ID, FIXTURE_FLAG);
+      return flag?.kind === "sound" && flag.runId === marker.runId
+        && (flag.scenario === marker.scenario || (parentScenario && flag.scenario === parentScenario))
+        && isCurrentWorldFixtureMarker(flag) && expectedName(sound, flag);
+    })) throw new Error("Playlist or sound ownership changed. Refusing cleanup.");
+}
+
+async function deleteOwnedPlaylist(playlist, runId) {
+  assertPlaylistOwnership(playlist, runId);
+  await playlist.delete();
+  if (collectionToArray(game.playlists).some((doc) => doc.id === playlist.id)) throw new Error("Playlist deletion was refused.");
+}
+
+async function ensureFixtureFolder(runId) {
+  const name = FIXTURE_FOLDER_NAME + " " + exactRunId(runId);
+  const existing = collectionToArray(game.folders).find((folder) => isFixtureFolder(folder, runId));
   if (existing) return existing;
   if (typeof Folder === "undefined" || typeof Folder.create !== "function") return null;
 
   try {
     return await Folder.create({
-      name: FIXTURE_FOLDER_NAME,
+      name,
       type: "Playlist",
       flags: {
         [MODULE_ID]: {
           [FIXTURE_FLAG]: createFixtureMarker({
             kind: "folder",
-            fixtureName: FIXTURE_FOLDER_NAME,
+            runId,
+            fixtureName: name,
           }),
         },
       },
@@ -3304,23 +3338,12 @@ async function ensureFixtureFolder() {
   }
 }
 
-function getFixtureFolder() {
-  return collectionToArray(game.folders).find((folder) =>
-    folder?.name === FIXTURE_FOLDER_NAME &&
-    folder?.type === "Playlist" &&
-    isFixtureFolder(folder)
-  ) ?? null;
-}
-
-function isFixtureFolder(folder) {
+function isFixtureFolder(folder, runId = null) {
   const marker = folder?.getFlag?.(MODULE_ID, FIXTURE_FLAG);
-  const fixtureName = String(marker?.fixtureName ?? "");
-  return Boolean(
-    marker?.kind === "folder" &&
-    isCurrentWorldFixtureMarker(marker) &&
-    String(folder?.name ?? "").startsWith(FIXTURE_PREFIX) &&
-    fixtureName.startsWith(FIXTURE_PREFIX)
-  );
+  const expected = marker?.runId ? FIXTURE_FOLDER_NAME + " " + marker.runId : FIXTURE_FOLDER_NAME;
+  return Boolean(folder?.type === "Playlist" && marker?.kind === "folder"
+    && isCurrentWorldFixtureMarker(marker) && (!runId || marker.runId === runId)
+    && folder.name === expected && marker.fixtureName === expected);
 }
 
 function getFixturePlaylists(runId = null) {
@@ -3355,6 +3378,7 @@ function isCurrentWorldFixtureMarker(marker) {
 
 async function stopFixturePlaylists(api, runId) {
   for (const playlist of getFixturePlaylists(runId)) {
+    assertPlaylistOwnership(playlist, runId);
     try {
       const traceFallback = playlist.getFlag(MODULE_ID, FIXTURE_FLAG)?.scenario === "transitionFallbacks";
       if (traceFallback) await persistFixtureStage(playlist, "fixture-stop-cleanup:before");
