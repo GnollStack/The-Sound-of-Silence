@@ -29,6 +29,7 @@
 | **[Crossfading](#auto-crossfade)** | Blend one track into the next. |
 | **[Silence Gaps](#silence-gaps)** | Leave a little space between songs. |
 | **[Soundscape](#soundscape-mode)** | Mix background ambience with occasional sounds, such as birds or thunder. |
+| **[Playlist Volume and Duck](#playlist-volume-and-duck)** | Set one volume for a whole playlist, and dip the music while you talk. |
 
 *SoS works on Foundry's own playlists. The GM sets up loops, fades, and soundscapes, and connected players hear the same playback.*
 
@@ -135,6 +136,16 @@ Loop a steady background, such as rain, then add sounds that play now and then, 
 
 ---
 
+<a id="playlist-volume-and-duck"></a>
+
+### Playlist Volume and Duck
+
+Every playlist has a **Playlist Volume** slider. It turns the whole playlist up or down for everyone and leaves each track's own volume as you set it, so a loud playlist and a quiet one can sit at the same level without retouching every track.
+
+Press **Duck** in the Currently Playing header, or a key you choose, to lower the music for everyone while you narrate. Press it again and the music comes back.
+
+---
+
 ### More Details
 
 <details>
@@ -193,7 +204,9 @@ Choose **Soundscape** from the playlist's playback-mode picker. It appears along
 
 - See the playlist name and current track together.
 - Control repeat, silence, crossfade, loops, playback mode, previous/next, pause/resume, and Stop.
-- Adjust track and playlist volume with separate sliders.
+- Adjust track and playlist volume with separate sliders. Each shows its level as a percent.
+- See who hears a slider: **Everyone** above the GM's sliders, **Only you** above a player's.
+- Press **Duck** in the header to lower the music for everyone, and again to bring it back.
 - See fade-in and fade-out sections marked in gray on the progress bar.
 - Keep loop controls available between sections and after **Break**.
 - Expand Soundscape groups, see how many sounds are playing, or stop a whole group.
@@ -208,7 +221,10 @@ Choose **Soundscape** from the playlist's playback-mode picker. It appears along
 - **Shuffle:** choose Foundry Default, Exhaustive, Weighted Random, or Round-Robin.
 - **Fade-in:** choose Logarithmic, Linear, S-Curve, or Steep in the world settings.
 - **Fade-out:** control how the volume falls as a sound ends.
-- **Volume normalization:** set a target for each playlist and exclude individual sounds when needed.
+- **Playlist Volume:** one slider per playlist, in Currently Playing and in the playlist's settings. Turn on **Ignore Playlist Volume** for a sound that should keep its own level.
+- **New tracks:** choose the volume new tracks start at in a playlist's settings, or turn on **Add New Tracks at Full Volume** for the whole world.
+- **Duck:** set how far the music drops and how fast in the module settings, and give Duck a key under **Configure Controls**. Duck lowers playlists on the Music channel.
+- **Your own volume:** each user sets their own Music, Environment, and Interface volume with Foundry's sliders at the top of the Playlists sidebar.
 - **Playlist looping:** repeat the playlist with silence gaps or crossfades still in place.
 
 </details>
@@ -411,6 +427,23 @@ api.enableFeature(playlist, feature)  / disableFeature(playlist, feature)
 </details>
 
 <details>
+<summary><strong>Volume and Duck</strong></summary>
+
+```javascript
+api.volume.getTrack(sound)       / setTrack(sound, position)
+api.volume.getPlaylist(playlist) / setPlaylist(playlist, position)
+api.volume.describe(sound)       // { track, playlist, duck, channel, gain }
+
+api.duck.set(active) / toggle() / isActive()
+api.duck.hold(key, { level, fadeMs }) / release(key, { fadeMs })
+api.duck.state()
+```
+
+Volumes are slider positions from `0` to `1`, as the sliders show them. `duck.set` and `duck.toggle` use the GM's Duck switch for everyone. `duck.hold` and `duck.release` lower the music only on the client that calls them, so a macro or module can duck while it plays a sound.
+
+</details>
+
+<details>
 <summary><strong>Troubleshooting and helpers</strong></summary>
 
 ```javascript
@@ -431,6 +464,7 @@ api.cleanup(playlist, options)
 the-sound-of-silence.crossfadeStart      / crossfadeComplete
 the-sound-of-silence.loopStart           / loopIteration / loopEnd
 the-sound-of-silence.silenceStart        / silenceEnd
+the-sound-of-silence.volumeChanged       / duckChanged
 ```
 
 </details>
@@ -457,6 +491,24 @@ if (!looping.length) return ui.notifications.info("No active loops.");
 
 for (const sound of looping) api.breakLoop(sound);
 ui.notifications.info(`Broke ${looping.length} loop(s).`);
+```
+
+**Duck the music while you talk.** Run it again to bring the music back.
+
+```javascript
+const api = game.modules.get("the-sound-of-silence").api;
+const ducked = await api.duck.toggle();
+ui.notifications.info(ducked ? "Music ducked." : "Music restored.");
+```
+
+**Set a playlist's volume.** Change `"Tavern"` to your playlist's name and `0.6` to the level you want.
+
+```javascript
+const api = game.modules.get("the-sound-of-silence").api;
+const playlist = game.playlists.getName("Tavern");
+if (!playlist) return ui.notifications.warn("Playlist not found.");
+
+await api.volume.setPlaylist(playlist, 0.6);
 ```
 
 **Turn Soundscape mode on or off.** Change `"Rainy Forest"` to your playlist's name.
