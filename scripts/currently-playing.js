@@ -11,6 +11,7 @@ import { PlaybackClock } from "./playback-clock.js";
 import { State } from "./state-manager.js";
 import { findSoundById } from "./sound-cache.js";
 import { Mixer } from "./volume/mixer.js";
+import { Duck } from "./volume/duck.js";
 import {
     breakLoopWithin,
     nextSegmentWithin,
@@ -891,6 +892,9 @@ async function _wrapPreparePlayingContext(wrapped, context, options) {
 
     if (!context.currentlyPlaying) return;
 
+    // The GM's Duck button in the header.
+    context.currentlyPlaying.sosDuck = Duck.control();
+
     const soundContexts = Array.from(context.currentlyPlaying.sounds);
     const seen = new Set(soundContexts.map((soundCtx) => `${soundCtx.playlistId}:${soundCtx.id}`));
     const playlistOrder = new Map();
@@ -1692,6 +1696,12 @@ async function _runSosAction(event, actionEl) {
             const playlist = game.playlists.get(playlistId);
             if (!playlist) return;
             await playlist.stopAll();
+            break;
+        }
+
+        case "toggleDuck": {
+            // Every client, this one included, follows the setting's onChange.
+            await Duck.toggle();
             break;
         }
 

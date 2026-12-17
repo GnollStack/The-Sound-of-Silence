@@ -49,6 +49,9 @@ const SETTINGS_SCHEMA = Object.freeze({
   debugCurrentlyPlayingTimestamps: { type: "boolean" },
   enableMcpDiagnostics: { type: "boolean" },
   newTracksAtFullVolume: { type: "boolean" },
+  duckLevel: { type: "number", min: 0, max: 1 },
+  duckFadeMs: { type: "number", min: 0, max: 5000 },
+  duckActive: { type: "boolean" },
   soundscapeProceduralSyncEnabled: { type: "boolean" },
   shufflePattern: {
     type: "string",
@@ -688,6 +691,12 @@ async function validateSettings(_args = {}) {
       errors.push(issue("invalid-string-setting", `Setting "${key}" must be a string.`, { key, value }));
     } else if (schema.type === "object" && !isPlainObject(value)) {
       errors.push(issue("invalid-object-setting", `Setting "${key}" must be an object.`, { key, value }));
+    } else if (schema.type === "number" && !(Number.isFinite(value) && value >= schema.min && value <= schema.max)) {
+      errors.push(issue(
+        "invalid-number-setting",
+        `Setting "${key}" must be a number from ${schema.min} to ${schema.max}.`,
+        { key, value }
+      ));
     }
 
     if (schema.choices && !schema.choices.includes(value)) {

@@ -40,6 +40,7 @@ import { registerShuffleHooks } from "../playlist/shuffle-hooks.js";
 import { registerVolumeMigrationHooks } from "../volume/volume-migration.js";
 import { registerPlaybackAuthorityHooks } from "../playback/authority-coordinator.js";
 import { Mixer, registerMixerHooks } from "../volume/mixer.js";
+import { bootstrapDuck, registerDuckKeybinding } from "../volume/duck.js";
 
 export function registerLifecycleHooks() {
   Hooks.once("init", () => {
@@ -54,6 +55,7 @@ export function registerLifecycleHooks() {
     registerSettings({
       reconcileSoundscapeEngines: reconcileAllSoundscapeEngines,
     });
+    registerDuckKeybinding();
     // Client diagnostics travel over Foundry's authenticated User queries.
     API._registerUserQueries();
   });
@@ -119,6 +121,8 @@ export function registerLifecycleHooks() {
     registerMixerHooks();
     // Media that started before the play wrapper existed is routed now.
     Mixer.sweep("ready");
+    // A client that joins while the GM's Duck is on starts ducked.
+    bootstrapDuck();
     registerShuffleHooks();
     registerSoundscapePlaylistHooks();
     registerPlaybackAuthorityHooks();

@@ -161,6 +161,23 @@ export function resolveDuckLevel(levels) {
 }
 
 /**
+ * Clean the two Duck settings. A missing or unusable value falls back to its
+ * default, so a broken setting can never silence the music.
+ * @param {object} [values]
+ * @param {unknown} [values.level] Slider position to hold the music at, 0-1.
+ * @param {unknown} [values.fadeMs] Fade time in milliseconds.
+ * @param {{level: number, fadeMs: number}} defaults
+ * @returns {{level: number, fadeMs: number}}
+ */
+export function normalizeDuckSettings({ level, fadeMs } = {}, defaults = { level: 0.4, fadeMs: 500 }) {
+  const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
+  return {
+    level: isNumber(level) ? Math.max(0, Math.min(1, level)) : defaults.level,
+    fadeMs: isNumber(fadeMs) ? Math.max(0, Math.min(10000, fadeMs)) : defaults.fadeMs,
+  };
+}
+
+/**
  * Value of a linear gain ramp at a moment on its audio clock. Used to restart
  * an interrupted ramp from where it actually is; an AudioParam's `value` does
  * not report mid-ramp levels in every browser.
