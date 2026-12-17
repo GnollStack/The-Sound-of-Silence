@@ -12,12 +12,10 @@ import {
   queuePlaybackClockRecord,
 } from "../playback-recovery.js";
 import {
-  applyPersonalAudioMixToActiveSounds,
   syncEmbeddedSoundVolumeControls,
-  syncPersonalTrackVolumeControls,
   syncPlaylistVolumeControls,
   syncSoundVolumeControls,
-} from "../personal-audio-mix.js";
+} from "../volume/volume-controls.js";
 
 function cancelExternallyStoppedSilenceGap(playlist, soundId) {
   const silenceState = State.getSilenceState(playlist);
@@ -144,7 +142,5 @@ export function registerPlaybackDocumentHooks() {
   Hooks.on("updatePlaylistSound", (soundDoc, changes) => {
     if (!Object.prototype.hasOwnProperty.call(changes ?? {}, "volume")) return;
     syncSoundVolumeControls(soundDoc, "document volume update");
-    syncPersonalTrackVolumeControls(soundDoc, "document volume update");
-    applyPersonalAudioMixToActiveSounds(soundDoc.parent);
   });
 }

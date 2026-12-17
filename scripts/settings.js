@@ -8,13 +8,8 @@ import { debug, MODULE_ID } from "./utils.js";
 import { PlaybackControllerConfig } from "./playback/controller-config.js";
 
 export function registerSettings({
-  applyPersonalPlaylistVolumesToActiveSounds,
   reconcileSoundscapeEngines,
 } = {}) {
-  const applyPersonalMix = () => {
-    applyPersonalPlaylistVolumesToActiveSounds?.();
-  };
-
   game.settings.register(MODULE_ID, "playbackControllerPolicy", {
     name: "Playback Controller Policy",
     scope: "world",
@@ -75,48 +70,6 @@ export function registerSettings({
     config: true,
     type: Boolean,
     default: false,
-  });
-
-  game.settings.register(MODULE_ID, "personalPlaylistVolumeEnabled", {
-    name: "Use Personal Audio Mix",
-    hint: "For players: scale the GM's mix on this client with your own Track and Playlist Volume sliders. 100% plays a track exactly as the GM mixed it, and GM volume changes and fades still reach you.",
-    scope: "client",
-    config: true,
-    type: Boolean,
-    default: false,
-    onChange: () => {
-      applyPersonalMix();
-      ui.playlists?.render({ parts: ["playing"] });
-    },
-  });
-
-  game.settings.register(MODULE_ID, "personalPlaylistVolumes", {
-    name: "Personal Playlist Volumes",
-    hint: "Client-local per-playlist Sound of Silence volume slider values.",
-    scope: "client",
-    config: false,
-    type: Object,
-    default: {},
-    onChange: applyPersonalMix,
-  });
-
-  game.settings.register(MODULE_ID, "personalTrackVolumes", {
-    name: "Personal Track Volumes",
-    hint: "Client-local per-track Sound of Silence volume slider values.",
-    scope: "client",
-    config: false,
-    type: Object,
-    default: {},
-    onChange: applyPersonalMix,
-  });
-
-  game.settings.register(MODULE_ID, "personalMixModel", {
-    name: "Personal Mix Model",
-    hint: "Internal: which personal mix model this client's saved slider values use. 1 means factors on the GM's mix.",
-    scope: "client",
-    config: false,
-    type: Number,
-    default: 0,
   });
 
   game.settings.register(MODULE_ID, "soundscapeProceduralSyncEnabled", {

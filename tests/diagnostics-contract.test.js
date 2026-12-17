@@ -84,7 +84,6 @@ test("client evidence excludes per-track preferences and private transport and a
   const result = api.diagnostics.clientEvidence();
   assert.equal(result.success, true);
   assert.doesNotMatch(JSON.stringify(result), /privateId|privateName|privateSocket/);
-  assert.equal(result.moduleState.personalAudioMix.trackOverrideCount, 1);
 });
 
 test("client evidence enforces the UTF-8 byte limit after reducing an oversized projection", t => {

@@ -992,9 +992,6 @@ class SoundOfSilenceAPI {
             });
         }
 
-        const personalPlaylistVolumeEnabled = Flags.isPersonalAudioMixEnabled();
-        const personalPlaylistVolumes = Flags.getPersonalPlaylistVolumes();
-        const personalTrackVolumes = Flags.getPersonalTrackVolumes();
         const audio = {
             ...this._getAudioPreflight(),
             soundDocumentsWithMedia,
@@ -1013,16 +1010,6 @@ class SoundOfSilenceAPI {
             mixer: Mixer.describe(),
             soundscapes,
             soundscapeProceduralSyncEnabled: isSoundscapeProceduralSyncEnabled(),
-            personalAudioMix: {
-                enabled: personalPlaylistVolumeEnabled,
-                playlistVolumes: personalPlaylistVolumes,
-                trackVolumes: personalTrackVolumes,
-                trackOverrideCount: Object.keys(personalTrackVolumes).length,
-            },
-            personalPlaylistVolume: {
-                enabled: personalPlaylistVolumeEnabled,
-                volumes: personalPlaylistVolumes,
-            },
             sequences: getSequenceSnapshot(),
             client: {
                 userId: game.user.id,
@@ -1058,21 +1045,6 @@ class SoundOfSilenceAPI {
             if (ids.size === 0) return [];
             return playlists.filter((playlist) => ids.has(String(playlist?.id)));
         };
-        const filterPlaylistVolumeMap = (volumes) => {
-            if (!volumes || typeof volumes !== "object") return volumes;
-            if (ids.size === 0) return {};
-            return Object.fromEntries(Object.entries(volumes)
-                .filter(([playlistId]) => ids.has(String(playlistId))));
-        };
-        const filterTrackVolumeMap = (volumes) => {
-            if (!volumes || typeof volumes !== "object") return volumes;
-            if (ids.size === 0) return {};
-            return Object.fromEntries(Object.entries(volumes)
-                .filter(([key]) => {
-                    const match = String(key).match(/^Playlist\.([^.]+)\./);
-                    return match ? ids.has(match[1]) : false;
-                }));
-        };
 
         const filteredPlaylistDocuments = filterPlaylists(diagnostics.playlistDocuments);
         const filtered = {
@@ -1084,25 +1056,6 @@ class SoundOfSilenceAPI {
             filtered.documents = {
                 ...diagnostics.documents,
                 playlists: filterPlaylists(diagnostics.documents.playlists),
-            };
-        }
-
-        if (diagnostics.personalAudioMix) {
-            const trackVolumes = filterTrackVolumeMap(diagnostics.personalAudioMix.trackVolumes);
-            filtered.personalAudioMix = {
-                ...diagnostics.personalAudioMix,
-                playlistVolumes: filterPlaylistVolumeMap(diagnostics.personalAudioMix.playlistVolumes),
-                trackVolumes,
-                trackOverrideCount: trackVolumes && typeof trackVolumes === "object"
-                    ? Object.keys(trackVolumes).length
-                    : diagnostics.personalAudioMix.trackOverrideCount,
-            };
-        }
-
-        if (diagnostics.personalPlaylistVolume) {
-            filtered.personalPlaylistVolume = {
-                ...diagnostics.personalPlaylistVolume,
-                volumes: filterPlaylistVolumeMap(diagnostics.personalPlaylistVolume.volumes),
             };
         }
 

@@ -1165,34 +1165,6 @@ export class SoundscapeEngine {
     }
 
     /**
-     * Re-apply this client's personal audio mix to active one-shots.
-     * Shared per-fire variance is preserved; only local controls change.
-     */
-    applyPersonalAudioMix(options = {}) {
-        if (this.isDestroyed) return;
-
-        for (const sound of this.activeOneShots) {
-            if (!sound?.playing) continue;
-            const volumeData = this.oneShotSharedTargetVolumes.get(sound);
-            const ps = volumeData?.soundId ? this.playlist.sounds.get(volumeData.soundId) : null;
-            const sharedBase = ps ? Flags.resolveSharedTargetVolume(ps) : null;
-            const varianceFactor = Number(volumeData?.varianceFactor);
-            const sharedTarget = Number.isFinite(sharedBase)
-                ? Math.max(0, Math.min(1, sharedBase * (Number.isFinite(varianceFactor) ? varianceFactor : 1)))
-                : null;
-            if (!Number.isFinite(sharedTarget)) continue;
-            sound.volume = Flags.resolveTargetVolume(ps, {
-                sharedVolume: sharedTarget,
-                playlistVolume: options.playlistVolume,
-            });
-        }
-    }
-
-    applyPersonalPlaylistVolume(options = {}) {
-        this.applyPersonalAudioMix(options);
-    }
-
-    /**
      * Fire a procedural one-shot immediately, cancelling any armed timer.
      * When procedural sync is enabled on the GM this emits the same recipe to
      * synced clients; opted-out clients continue their local timers.

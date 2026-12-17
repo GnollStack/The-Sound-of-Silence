@@ -429,46 +429,28 @@ test("queryUserWithTimeout rejects when the server never answers", async () => {
   await assert.rejects(queryUserWithTimeout({}, USER_QUERIES.clientDiagnostics), /cannot be queried/);
 });
 
-test("personal mix values scale the GM's mix instead of replacing it", () => withGm(async () => {
-  const stored = {
-    personalPlaylistVolumeEnabled: true,
-    personalPlaylistVolumes: { "mix-playlist": 0.5 },
-    personalTrackVolumes: {},
-  };
-  game.user = { id: "mix-player", name: "Mix Player", isGM: false, active: true };
-  game.settings = { get: (_module, key) => stored[key], set: async (_module, key, value) => { stored[key] = value; } };
-  const playlist = makePlaylist("mix-playlist", { volumeNormalizationEnabled: false });
-  const ps = makeDocument("mix-track", playlist, { volume: 0.8 });
-  ps.uuid = "Playlist.mix-playlist.PlaylistSound.mix-track";
+test("a track's target gain is its document volume, or the level of an unconverted playlist", () => withGm(async () => {
+  const previousHelper = foundry.audio.AudioHelper;
+  foundry.audio.AudioHelper = { inputToVolume: (value) => Math.pow(value, 1.5) };
+  try {
+    const playlist = makePlaylist("target-playlist", { playlistVolume: 0.5 });
+    const ps = makeDocument("target-track", playlist, { volume: 0.8 });
+    assert.equal(Flags.resolveTargetVolume(ps), 0.8, "Playlist Volume is applied in the mixer, not here");
+    assert.equal(Flags.resolveTargetVolume(ps, { sharedVolume: 0.4 }), 0.4, "a recipe's target is used as given");
+    assert.equal(Flags.overridesTrackGain(ps), false);
+    assert.ok(Math.abs(Flags.getPlaylistVolumeGain(playlist) - Math.pow(0.5, 1.5)) < 1e-9);
 
-  assert.ok(Math.abs(Flags.resolveTargetVolume(ps) - 0.4) < 1e-9, "saved playlist factor 0.5 halves the GM's 0.8");
-  assert.ok(Math.abs(Flags.resolveTargetVolume(ps, { sharedVolume: 0.4 }) - 0.2) < 1e-9, "a procedural variance target is scaled too");
-  assert.ok(Math.abs(Flags.resolveTargetVolume(ps, { playlistVolume: 1 }) - 0.8) < 1e-9, "a transient slider at 100% plays the GM's level");
-  assert.ok(Math.abs(Flags.resolveTargetVolume(ps, { trackInput: 0.25 }) - 0.2) < 1e-9, "a track slider scales the track");
-  assert.equal(Flags.getPersonalTrackVolumeInput(ps), 0.5, "an unmoved track slider shows the inherited playlist factor");
+    const legacy = makePlaylist("target-legacy", { volumeNormalizationEnabled: true, normalizedVolume: 0.4, playlistVolume: 0.5 });
+    const forced = makeDocument("target-forced", legacy, { volume: 0.8 });
+    assert.ok(Math.abs(Flags.resolveTargetVolume(forced) - Math.pow(0.4, 1.5)) < 1e-9, "an unconverted playlist forces its level");
+    assert.equal(Flags.overridesTrackGain(forced), true);
+    assert.equal(Flags.getPlaylistVolumeGain(legacy), 1, "and keeps its master at 1 until it converts");
 
-  stored.personalTrackVolumes = { [Flags.getPersonalTrackVolumeKey(ps)]: 0.25 };
-  assert.ok(Math.abs(Flags.resolveTargetVolume(ps) - 0.2) < 1e-9, "a saved track factor wins over the playlist factor");
-  assert.ok(Math.abs(Flags.applyPersonalPlaylistVolume(playlist, 0.8) - 0.4) < 1e-9);
-
-  stored.personalPlaylistVolumes = {};
-  stored.personalTrackVolumes = {};
-  assert.ok(Math.abs(Flags.resolveTargetVolume(ps) - 0.8) < 1e-9, "no saved values means the GM's mix unchanged");
-  assert.equal(Flags.getPersonalPlaylistVolume(playlist), 1);
-
-  stored.personalPlaylistVolumeEnabled = false;
-  assert.ok(Math.abs(Flags.resolveTargetVolume(ps, { trackInput: 0.1 }) - 0.8) < 1e-9, "disabled: the shared target, whatever the sliders say");
-}));
-
-test("the personal mix reset clears absolute values once and marks the factor model", () => withGm(async () => {
-  const stored = { personalMixModel: 0, personalPlaylistVolumes: { a: 0.3 }, personalTrackVolumes: { "Playlist.a.PlaylistSound.b": 0.7 } };
-  const writes = [];
-  game.settings = { get: (_module, key) => stored[key], set: async (_module, key, value) => { writes.push([key, value]); stored[key] = value; } };
-
-  assert.equal(await Flags.migratePersonalMixModel(), true);
-  assert.deepEqual(stored.personalPlaylistVolumes, {});
-  assert.deepEqual(stored.personalTrackVolumes, {});
-  assert.equal(stored.personalMixModel, 1);
-  assert.equal(await Flags.migratePersonalMixModel(), false, "a second run is a no-op");
-  assert.equal(writes.length, 3);
+    const ignoring = makeDocument("target-ignoring", legacy, { volume: 0.8 });
+    ignoring.getFlag = (_scope, key) => (key === "allowVolumeOverride" ? true : undefined);
+    assert.equal(Flags.resolveTargetVolume(ignoring), 0.8, "a track that ignores the playlist level keeps its own");
+    assert.equal(Flags.overridesTrackGain(ignoring), false);
+  } finally {
+    foundry.audio.AudioHelper = previousHelper;
+  }
 }));

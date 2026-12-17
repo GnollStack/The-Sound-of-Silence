@@ -10,7 +10,7 @@ const {
   isCurrentCrossfadeSession,
   settleCrossfadeSession,
 } = await import("../scripts/playback/transition-session.js");
-const { setRangePickerValueSilently } = await import("../scripts/personal-audio-mix.js");
+const { setRangePickerValueSilently } = await import("../scripts/volume/volume-controls.js");
 const { isFadeTokenStale, STALE_FADE_TOKEN_GRACE_MS } = await import("../scripts/audio-fader.js");
 const { Flags } = await import("../scripts/flag-service.js");
 const { LoopingSound } = await import("../scripts/looping-sound.js");

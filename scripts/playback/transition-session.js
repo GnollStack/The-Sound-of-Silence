@@ -35,7 +35,7 @@ function makeSessionId() {
 }
 
 function resolveIncomingTargetVolume(session) {
-  // A document volume, normalization or personal-mix change made while the
+  // A track volume change made while the
   // fade ran was deferred by the fade guards. Re-resolve at settlement instead
   // of committing the target captured when the fade was scheduled.
   const document = session.incomingDocument;

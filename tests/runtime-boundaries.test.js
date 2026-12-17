@@ -1529,7 +1529,7 @@ test("PlaylistSound.sync corrects live media only where the client sets the trac
   }
 });
 
-test("playing-only embedded playlist updates do not reapply the live personal mix", () => {
+test("embedded playlist updates leave live gain to Foundry", () => {
   const unregister = registerPlaybackDocumentHooksForTest();
   const previous = {
     audioHelper: foundry.audio.AudioHelper,
@@ -1543,10 +1543,6 @@ test("playing-only embedded playlist updates do not reapply the live personal mi
   users.get = (id) => users.find((entry) => entry.id === id);
   game.user = user;
   game.users = users;
-  // Only a player using the personal mix has a level of their own to reapply.
-  game.settings = {
-    get: (_module, key) => key === "personalPlaylistVolumeEnabled" ? true : (key.startsWith("personal") ? {} : false),
-  };
   foundry.audio.AudioHelper = {
     inputToVolume: (value) => value,
     volumeToInput: (value) => value,
@@ -1602,7 +1598,7 @@ test("playing-only embedded playlist updates do not reapply the live personal mi
       {},
       user.id
     );
-    assert.deepEqual(volumeWrites, [0.4], "real embedded volume changes still reapply the mix");
+    assert.deepEqual(volumeWrites, [], "a track volume change is left to Foundry's own ramp");
   } finally {
     unregister();
     foundry.audio.AudioHelper = previous.audioHelper;

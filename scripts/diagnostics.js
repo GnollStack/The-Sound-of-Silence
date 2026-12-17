@@ -48,10 +48,7 @@ const SETTINGS_SCHEMA = Object.freeze({
   debug: { type: "boolean" },
   debugCurrentlyPlayingTimestamps: { type: "boolean" },
   enableMcpDiagnostics: { type: "boolean" },
-  personalPlaylistVolumeEnabled: { type: "boolean" },
-  personalPlaylistVolumes: { type: "object" },
-  personalTrackVolumes: { type: "object" },
-  personalMixModel: { type: "number" },
+  newTracksAtFullVolume: { type: "boolean" },
   soundscapeProceduralSyncEnabled: { type: "boolean" },
   shufflePattern: {
     type: "string",
@@ -188,7 +185,6 @@ function buildClientEvidence(api) {
         pendingOneShots: soundscape.pendingOneShots,
       })),
       soundscapeProceduralSyncEnabled: local.soundscapeProceduralSyncEnabled,
-      personalAudioMix: { enabled: local.personalAudioMix.enabled, trackOverrideCount: local.personalAudioMix.trackOverrideCount },
     },
   };
   const tooLarge = () => new TextEncoder().encode(JSON.stringify(evidence)).length > CLIENT_EVIDENCE_MAX_BYTES;
@@ -414,7 +410,6 @@ function getStatus(api, _args, availability) {
       debug: getSetting("debug", false),
       enableMcpDiagnostics: getSetting("enableMcpDiagnostics", false),
       debugCurrentlyPlayingTimestamps: getSetting("debugCurrentlyPlayingTimestamps", false),
-      personalPlaylistVolumeEnabled: getSetting("personalPlaylistVolumeEnabled", false),
       soundscapeProceduralSyncEnabled: getSetting("soundscapeProceduralSyncEnabled", true),
       shufflePattern: getSetting("shufflePattern", null),
       fadeInCurveType: getSetting("fadeInCurveType", null),

@@ -5,12 +5,11 @@
  * enriches the render context with module state (loops, normalization, crossfade),
  * and handles module-specific event delegation.
  */
-import { MODULE_ID, SEGMENT_COLORS, debug, toSec, debounceByKey } from "./utils.js";
+import { MODULE_ID, SEGMENT_COLORS, debug, toSec } from "./utils.js";
 import { Flags } from "./flag-service.js";
 import { PlaybackClock } from "./playback-clock.js";
 import { State } from "./state-manager.js";
 import { findSoundById } from "./sound-cache.js";
-import { setRangePickerValueSilently } from "./personal-audio-mix.js";
 import { Mixer } from "./volume/mixer.js";
 import {
     breakLoopWithin,
@@ -960,12 +959,6 @@ async function _wrapPreparePlayingContext(wrapped, context, options) {
             ? Flags.getPlaylistFlag(playlist, "normalizedVolume") ?? 0.5
             : Flags.getPlaylistFlag(playlist, "playlistVolume") ?? 1;
         const lockedTooltip = "This playlist's volume settings are updated the next time it stops playing.";
-        const personalVolumeEnabled = Flags.isPersonalAudioMixEnabled();
-        const personalVolume = Flags.getPersonalPlaylistVolume(playlist, {
-            fallbackSound: ps,
-            fallbackToShared: true,
-        });
-        const personalTrackVolume = Flags.getPersonalTrackVolumeInput(ps);
 
         const playbackMode = Flags.getPlaybackMode(playlist);
         const silenceEnabled = playbackMode.silence;
@@ -1063,10 +1056,6 @@ async function _wrapPreparePlayingContext(wrapped, context, options) {
             playlistVolume,
             playlistVolumeLocked: normEnabled,
             playlistVolumeTooltip: normEnabled ? lockedTooltip : "Playlist Volume: scales every track in this playlist, for everyone.",
-            personalVolumeEnabled,
-            personalVolume,
-            personalTrackVolume,
-            personalTrackVolumeOverridden: Flags.hasPersonalTrackVolume(ps),
             progressPct: progressPct.toFixed(2),
             ...fadeZones,
             isGM: game.user.isGM,
@@ -1077,7 +1066,7 @@ async function _wrapPreparePlayingContext(wrapped, context, options) {
         };
 
         // An unconverted playlist still forces one level on its tracks.
-        if (normEnabled && !hasOverride && soundCtx.volume && !soundCtx.sos.personalVolumeEnabled) {
+        if (normEnabled && !hasOverride && soundCtx.volume) {
             soundCtx.volume.disabled = true;
             soundCtx.volume.dataset = { ...soundCtx.volume.dataset, tooltip: lockedTooltip };
         }
@@ -1101,15 +1090,6 @@ async function _wrapPreparePlayingContext(wrapped, context, options) {
             !soundCtx.sos.isSilenceGap &&
             !soundCtx.sos.showProceduralCard &&
             (!soundCtx.sos.soundscapeActive || isPlaylistGroupStart)
-        );
-        soundCtx.sos.showPersonalVolumeRow = !!(
-            soundCtx.sos.personalVolumeEnabled &&
-            !soundCtx.sos.showProceduralCard &&
-            isPlaylistGroupStart
-        );
-        soundCtx.sos.showPersonalTrackVolume = !!(
-            soundCtx.sos.personalVolumeEnabled &&
-            !soundCtx.sos.showProceduralCard
         );
         soundCtx.sos.showSoundscapePolyphony = isPlaylistGroupStart && !!groupPolyphony;
         lastPlaylistId = soundCtx.playlistId;
@@ -1588,15 +1568,6 @@ function _onRenderPlaylistDirectory(app, html, context, options) {
     cp.removeEventListener("input", _handlePlaylistVolumeInput);
     cp.addEventListener("input", _handlePlaylistVolumeInput);
 
-    cp.removeEventListener("change", _handlePersonalPlaylistVolumeChange);
-    cp.addEventListener("change", _handlePersonalPlaylistVolumeChange);
-
-    cp.removeEventListener("input", _handlePersonalVolumeInput);
-    cp.addEventListener("input", _handlePersonalVolumeInput);
-
-    cp.removeEventListener("change", _handlePersonalTrackVolumeChange);
-    cp.addEventListener("change", _handlePersonalTrackVolumeChange);
-
     // Keep wheel scrolling pinned to the combined Currently Playing list even
     // when the pointer is over a card control or another module captures the sidebar.
     cp.removeEventListener("wheel", _handleCurrentlyPlayingWheel);
@@ -1776,150 +1747,6 @@ function _clampVolumeInput(value, fallback = 1) {
     return Math.max(0, Math.min(1, num));
 }
 
-function _getSliderPlaylist(slider) {
-    const playlistId = slider.dataset.playlistId;
-    return playlistId ? game.playlists.get(playlistId) : null;
-}
-
-function _getSliderSound(slider) {
-    const playlist = _getSliderPlaylist(slider);
-    return playlist?.sounds?.get(slider.dataset.soundId) ?? null;
-}
-
-function _stopPersonalVolumeEvent(event) {
-    event.preventDefault();
-    event.stopPropagation();
-    event.stopImmediatePropagation?.();
-}
-
-function _setRangePickerValue(rangePicker, value) {
-    if (!rangePicker || !Number.isFinite(value)) return false;
-
-    let changed = false;
-    if (Number(rangePicker.value) !== value) {
-        setRangePickerValueSilently(rangePicker, value);
-        changed = true;
-    }
-    if (rangePicker.getAttribute?.("value") !== String(value)) {
-        rangePicker.setAttribute?.("value", String(value));
-        changed = true;
-    }
-
-    for (const input of rangePicker.querySelectorAll?.('input[type="range"], input[type="number"]') ?? []) {
-        if (Number(input.value) === value) continue;
-        input.value = String(value);
-        changed = true;
-    }
-
-    return changed;
-}
-
-function _syncPersonalTrackSlidersForPlaylist(playlist, value) {
-    if (!playlist) return;
-    const selector = `.sos-personal-track-volume-slider${_dataSelector("data-playlist-id", playlist.id)}`;
-    for (const control of document.querySelectorAll(selector)) {
-        _setRangePickerValue(control, value);
-    }
-}
-
-function _applyPersonalTrackSliderValue(slider) {
-    if (!Flags.isPersonalAudioMixEnabled()) return;
-
-    const soundDoc = _getSliderSound(slider);
-    if (!soundDoc?.sound?.playing) return;
-    if (State.isSoundFading(soundDoc.sound)) return;
-
-    const newVolume = _clampVolumeInput(slider.value, 1);
-    soundDoc.sound.volume = Flags.resolveTargetVolume(soundDoc, { trackInput: newVolume });
-}
-
-function _applyPersonalPlaylistSliderValue(slider) {
-    if (!Flags.isPersonalAudioMixEnabled()) return;
-
-    const playlist = _getSliderPlaylist(slider);
-    if (!playlist) return;
-
-    const newVolume = _clampVolumeInput(slider.value, 1);
-    _syncPersonalTrackSlidersForPlaylist(playlist, newVolume);
-
-    for (const ps of playlist.sounds ?? []) {
-        const sound = ps.sound;
-        if (!sound?.playing) continue;
-        if (State.isSoundFading(sound)) continue;
-        sound.volume = Flags.resolveTargetVolume(ps, { playlistVolume: newVolume });
-    }
-
-    const engine = State.getSoundscapeEngine(playlist);
-    if (engine?.applyPersonalAudioMix) engine.applyPersonalAudioMix({ playlistVolume: newVolume });
-    else engine?.applyPersonalPlaylistVolume?.({ playlistVolume: newVolume });
-}
-
-function _handlePersonalVolumeInput(event) {
-    const trackSlider = event.target.closest(".sos-personal-track-volume-slider");
-    if (trackSlider) {
-        _stopPersonalVolumeEvent(event);
-        _applyPersonalTrackSliderValue(trackSlider);
-        return;
-    }
-
-    const playlistSlider = event.target.closest(".sos-personal-volume-slider");
-    if (!playlistSlider) return;
-    _stopPersonalVolumeEvent(event);
-    _applyPersonalPlaylistSliderValue(playlistSlider);
-}
-
-function _handlePersonalTrackVolumeChange(event) {
-    const slider = event.target.closest(".sos-personal-track-volume-slider");
-    if (!slider) return;
-
-    _stopPersonalVolumeEvent(event);
-    _applyPersonalTrackSliderValue(slider);
-    _persistPersonalTrackVolumeChange({
-        playlistId: slider.dataset.playlistId,
-        soundId: slider.dataset.soundId,
-        value: _clampVolumeInput(slider.value, 1),
-    });
-}
-
-function _handlePersonalPlaylistVolumeChange(event) {
-    const slider = event.target.closest(".sos-personal-volume-slider");
-    if (!slider) return;
-
-    _stopPersonalVolumeEvent(event);
-    _applyPersonalPlaylistSliderValue(slider);
-    _persistPersonalPlaylistVolumeChange({
-        playlistId: slider.dataset.playlistId,
-        value: _clampVolumeInput(slider.value, 1),
-    });
-}
-
-// Debounced per slider so two quick changes on different sliders both persist.
-const _persistPersonalTrackVolumeChange = debounceByKey(async ({ playlistId, soundId, value } = {}) => {
-    const playlist = game.playlists.get(playlistId);
-    const sound = playlist?.sounds?.get(soundId);
-    if (!sound || !Flags.isPersonalAudioMixEnabled()) return;
-
-    debug(`[CurrentlyPlaying] Setting personal track volume for "${sound.name}" to ${value}`);
-    try {
-        await Flags.setPersonalTrackVolume(sound, value);
-    } catch (err) {
-        debug(`[CurrentlyPlaying] Failed to persist personal track volume for "${sound.name}":`, err?.message ?? err);
-    }
-}, 75, ({ playlistId, soundId }) => `${playlistId}:${soundId}`);
-
-const _persistPersonalPlaylistVolumeChange = debounceByKey(async ({ playlistId, value } = {}) => {
-    const playlist = game.playlists.get(playlistId);
-    if (!playlist || !Flags.isPersonalAudioMixEnabled()) return;
-
-    debug(`[CurrentlyPlaying] Setting personal playlist volume for "${playlist.name}" to ${value}`);
-    try {
-        await Flags.setPersonalPlaylistVolume(playlist, value);
-        await Flags.clearPersonalTrackVolumesForPlaylist(playlist);
-    } catch (err) {
-        debug(`[CurrentlyPlaying] Failed to persist personal playlist volume for "${playlist.name}":`, err?.message ?? err);
-    }
-}, 75, ({ playlistId }) => String(playlistId));
-
 function _attachPlaylistDirectoryWheelGuard(root) {
     const directoryList = root?.querySelector?.(PLAYLIST_SCROLL_TARGETS.directoryList);
     if (!directoryList) return;
@@ -1937,8 +1764,6 @@ function _isVolumeWheelTarget(target) {
         'input[type="number"]',
         ".sound-volume",
         ".sos-playlist-volume-slider",
-        ".sos-personal-track-volume-slider",
-        ".sos-personal-volume-slider",
     ].join(","));
 }
 

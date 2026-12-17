@@ -241,8 +241,8 @@ function clearFadeTokenAfter(sound, token, durationMs, bufferMs = 50) {
 }
 
 /**
- * Volume changes made while a fade ran (document volume, normalization, the
- * personal mix) are deferred by the fade guards. Once a fade-in or
+ * A track volume change made while a fade ran is deferred by the fade
+ * guards. Once a fade-in or
  * crossfade-in has released its sound, apply the current target so the sound
  * does not sit at the level captured when the fade was scheduled.
  * @param {Sound} sound

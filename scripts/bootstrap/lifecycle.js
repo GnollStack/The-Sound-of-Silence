@@ -17,10 +17,7 @@ import {
   bootstrapSilenceGapRecovery,
   registerSilenceRecoveryHooks,
 } from "../silence.js";
-import { Flags, registerFlagServiceHooks } from "../flag-service.js";
-import {
-  applyPersonalPlaylistVolumesToActiveSounds,
-} from "../personal-audio-mix.js";
+import { registerFlagServiceHooks } from "../flag-service.js";
 import { startPlaybackRecoveryWatchdog } from "../playback-recovery.js";
 import { registerPlaybackClockCleanupHooks } from "../playback-clock.js";
 import {
@@ -55,7 +52,6 @@ export function registerLifecycleHooks() {
     registerFlagServiceHooks();
     registerSoundCacheHooks();
     registerSettings({
-      applyPersonalPlaylistVolumesToActiveSounds,
       reconcileSoundscapeEngines: reconcileAllSoundscapeEngines,
     });
     // Client diagnostics travel over Foundry's authenticated User queries.
@@ -73,10 +69,14 @@ export function registerLifecycleHooks() {
     if (module) {
       module.api = API;
     }
-    // 14.16.0: personal sliders became factors on the GM's mix; saved absolute values are reset once.
-    Flags.migratePersonalMixModel().catch((err) =>
-      debug(`[Volume] Personal mix model migration failed:`, err?.message ?? err)
-    );
+    // The personal mix was removed in 14.17.0; drop what it saved on this client.
+    for (const key of ["personalPlaylistVolumeEnabled", "personalPlaylistVolumes", "personalTrackVolumes", "personalMixModel"]) {
+      try {
+        globalThis.localStorage?.removeItem(`${MODULE_ID}.${key}`);
+      } catch (_) {
+        // Storage can be unavailable; the stale keys are harmless.
+      }
+    }
 
     game.socket.on(
       `module.${MODULE_ID}`,

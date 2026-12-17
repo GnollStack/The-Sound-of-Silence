@@ -791,14 +791,14 @@ class FlagService {
     }
 
     /**
-     * Whether this client sets a track's gain itself instead of leaving it at
-     * the document volume Foundry applies: a legacy normalized playlist, or a
-     * player using the personal mix.
+     * Whether SoS sets a track's gain itself instead of leaving it at the
+     * document volume Foundry applies. Only a playlist not yet converted from
+     * normalization, and not a track that ignores the playlist level.
      * @param {PlaylistSound} ps
      * @returns {boolean}
      */
     overridesTrackGain(ps) {
-        return this.isLegacyNormalized(ps?.parent) || this.isPersonalAudioMixEnabled();
+        return this.isLegacyNormalized(ps?.parent) && !this.getSoundFlag(ps, "allowVolumeOverride");
     }
 
     /**
@@ -826,293 +826,19 @@ class FlagService {
     }
 
     /**
-     * Whether this non-GM client is using the opt-in personal audio mix.
-     * GMs always remain on the shared authoritative mix.
-     * @returns {boolean}
-     */
-    isPersonalAudioMixEnabled() {
-        try {
-            return !game.user?.isGM && !!game.settings?.get(MODULE_ID, "personalPlaylistVolumeEnabled");
-        } catch (err) {
-            return false;
-        }
-    }
-
-    /**
-     * Backwards-compatible alias for the original setting helper name.
-     * @returns {boolean}
-     */
-    isPersonalPlaylistVolumeEnabled() {
-        return this.isPersonalAudioMixEnabled();
-    }
-
-    /**
-     * Get all stored personal playlist volume values for this client.
-     * @returns {Object<string, number>}
-     */
-    getPersonalPlaylistVolumes() {
-        try {
-            const values = game.settings?.get(MODULE_ID, "personalPlaylistVolumes");
-            return values && typeof values === "object" && !Array.isArray(values) ? values : {};
-        } catch (err) {
-            return {};
-        }
-    }
-
-    /**
-     * Whether this client has an explicit personal playlist value saved.
-     * @param {Playlist|string} playlist Playlist document or id.
-     * @returns {boolean}
-     */
-    hasPersonalPlaylistVolume(playlist) {
-        const playlistId = typeof playlist === "string" ? playlist : playlist?.id;
-        if (!playlistId) return false;
-        return Object.prototype.hasOwnProperty.call(this.getPersonalPlaylistVolumes(), playlistId);
-    }
-
-    /**
-     * Get this client's personal playlist factor: a 0-1 multiplier on the GM's
-     * mix, where 1 plays the playlist exactly as the GM mixed it. A missing
-     * entry is 1, so enabling the personal mix changes nothing until a slider moves.
-     * @param {Playlist|string} playlist Playlist document or id.
-     * @param {object} [options]
-     * @param {number} [options.override] Transient slider value to apply before persistence.
-     * @returns {number} 0-1 factor.
-     */
-    getPersonalPlaylistVolume(playlist, { override } = {}) {
-        if (!this.isPersonalAudioMixEnabled()) return 1;
-        if (Number.isFinite(Number(override))) return this._clampVolume(override, 1);
-
-        const playlistId = typeof playlist === "string" ? playlist : playlist?.id;
-        if (!playlistId) return 1;
-
-        const values = this.getPersonalPlaylistVolumes();
-        const value = Number(values[playlistId]);
-        return Number.isFinite(value) ? this._clampVolume(value, 1) : 1;
-    }
-
-    /**
-     * Persist this client's local playlist volume slider value.
-     * @param {Playlist|string} playlist Playlist document or id.
-     * @param {number} value 0-1 slider/input value.
-     * @returns {Promise<Object<string, number>>}
-     */
-    async setPersonalPlaylistVolume(playlist, value) {
-        const playlistId = typeof playlist === "string" ? playlist : playlist?.id;
-        if (!playlistId) return this.getPersonalPlaylistVolumes();
-
-        const volumes = { ...this.getPersonalPlaylistVolumes() };
-        if (!Number.isFinite(Number(value))) {
-            delete volumes[playlistId];
-        } else {
-            volumes[playlistId] = this._clampVolume(value, 1);
-        }
-
-        await game.settings.set(MODULE_ID, "personalPlaylistVolumes", volumes);
-        return volumes;
-    }
-
-    /**
-     * Get all stored personal track slider values for this client.
-     * @returns {Object<string, number>}
-     */
-    getPersonalTrackVolumes() {
-        try {
-            const values = game.settings?.get(MODULE_ID, "personalTrackVolumes");
-            return values && typeof values === "object" && !Array.isArray(values) ? values : {};
-        } catch (err) {
-            return {};
-        }
-    }
-
-    /**
-     * Resolve the storage key for a personal track override.
-     * @param {PlaylistSound|string} sound PlaylistSound document or UUID.
-     * @returns {string|null}
-     */
-    getPersonalTrackVolumeKey(sound) {
-        if (typeof sound === "string") return sound || null;
-        return sound?.uuid ?? null;
-    }
-
-    /**
-     * Whether this client has an explicit personal value saved for this track.
-     * @param {PlaylistSound|string} sound PlaylistSound document or UUID.
-     * @returns {boolean}
-     */
-    hasPersonalTrackVolume(sound) {
-        const key = this.getPersonalTrackVolumeKey(sound);
-        if (!key) return false;
-        return Object.prototype.hasOwnProperty.call(this.getPersonalTrackVolumes(), key);
-    }
-
-    /**
-     * Get the local track factor: a 0-1 multiplier on the GM's mix for one
-     * track. A missing entry falls back to the playlist factor, so a track
-     * slider shows the factor it inherits until it is moved.
+     * The gain a track's own Sound should play at, the same on every client:
+     * its document volume, or the forced level of a playlist not yet converted
+     * from normalization. Playlist Volume and Duck are applied after it, in
+     * the mixer.
      * @param {PlaylistSound} ps The playlist sound document.
      * @param {object} [options]
-     * @param {number} [options.override] Transient slider value to apply before persistence.
-     * @param {boolean} [options.fallbackToShared=true] Return the inherited playlist factor when no track value exists.
-     * @returns {number|null} 0-1 factor.
+     * @param {number} [options.sharedVolume] A target sent with a crossfade or one-shot recipe, used as given.
+     * @returns {number} The target volume, a 0-1 gain.
      */
-    getPersonalTrackVolumeInput(ps, { override, fallbackToShared = true } = {}) {
-        if (Number.isFinite(Number(override))) return this._clampVolume(override, 1);
-
-        const key = this.getPersonalTrackVolumeKey(ps);
-        const values = this.getPersonalTrackVolumes();
-        const value = key ? Number(values[key]) : NaN;
-        if (Number.isFinite(value)) return this._clampVolume(value, 1);
-        if (!fallbackToShared) return null;
-        return this.getPersonalPlaylistVolume(ps?.parent);
-    }
-
-    /**
-     * Persist this client's local track slider value.
-     * @param {PlaylistSound|string} sound PlaylistSound document or UUID.
-     * @param {number} value 0-1 slider/input value.
-     * @returns {Promise<Object<string, number>>}
-     */
-    async setPersonalTrackVolume(sound, value) {
-        const key = this.getPersonalTrackVolumeKey(sound);
-        if (!key) return this.getPersonalTrackVolumes();
-
-        const num = Number(value);
-        if (!Number.isFinite(num)) return this.getPersonalTrackVolumes();
-
-        const volumes = { ...this.getPersonalTrackVolumes(), [key]: this._clampVolume(num, 1) };
-        await game.settings.set(MODULE_ID, "personalTrackVolumes", volumes);
-        return volumes;
-    }
-
-    /**
-     * Persist one local track slider value for every sound in a playlist.
-     * @param {Playlist} playlist Playlist document.
-     * @param {number} value 0-1 slider/input value.
-     * @returns {Promise<Object<string, number>>}
-     */
-    async setPersonalTrackVolumesForPlaylist(playlist, value) {
-        if (!playlist?.sounds) return this.getPersonalTrackVolumes();
-
-        const num = Number(value);
-        if (!Number.isFinite(num)) return this.getPersonalTrackVolumes();
-
-        const nextValue = this._clampVolume(num, 1);
-        const volumes = { ...this.getPersonalTrackVolumes() };
-        for (const sound of playlist.sounds) {
-            const key = this.getPersonalTrackVolumeKey(sound);
-            if (key) volumes[key] = nextValue;
-        }
-
-        await game.settings.set(MODULE_ID, "personalTrackVolumes", volumes);
-        return volumes;
-    }
-
-    /**
-     * Clear all local track-specific values for a playlist so those tracks
-     * fall back to the client's personal playlist volume.
-     * @param {Playlist} playlist Playlist document.
-     * @returns {Promise<Object<string, number>>}
-     */
-    async clearPersonalTrackVolumesForPlaylist(playlist) {
-        if (!playlist?.sounds) return this.getPersonalTrackVolumes();
-
-        const volumes = { ...this.getPersonalTrackVolumes() };
-        let changed = false;
-        for (const sound of playlist.sounds) {
-            const key = this.getPersonalTrackVolumeKey(sound);
-            if (!key || !Object.prototype.hasOwnProperty.call(volumes, key)) continue;
-            delete volumes[key];
-            changed = true;
-        }
-
-        if (changed) await game.settings.set(MODULE_ID, "personalTrackVolumes", volumes);
-        return volumes;
-    }
-
-    /**
-     * Scale a volume by this client's personal playlist factor. Retained for
-     * callers that only have a Playlist, not a PlaylistSound.
-     * @param {Playlist} playlist
-     * @param {number} volume
-     * @param {object} [options]
-     * @param {number} [options.playlistVolume] Transient playlist slider value.
-     * @returns {number}
-     */
-    applyPersonalPlaylistVolume(playlist, volume, { playlistVolume } = {}) {
-        const clamped = this._clampVolume(volume, 0);
-        if (!this.isPersonalAudioMixEnabled()) return clamped;
-        return this._clampVolume(clamped * this.getPersonalPlaylistVolume(playlist, { override: playlistVolume }), 0);
-    }
-
-    /**
-     * The personal factor that applies to a track on this client: a transient
-     * playlist slider value wins (moving it also clears the playlist's track
-     * values), then a transient or saved track value, then the saved playlist
-     * value, else 1.
-     * @param {PlaylistSound} ps
-     * @param {object} [options]
-     * @param {number} [options.trackInput] Transient local track slider value.
-     * @param {number} [options.playlistVolume] Transient local playlist slider value.
-     * @returns {number} 0-1 factor.
-     */
-    resolvePersonalMixFactor(ps, { trackInput, playlistVolume } = {}) {
-        if (!this.isPersonalAudioMixEnabled()) return 1;
-        if (Number.isFinite(Number(playlistVolume))) return this._clampVolume(playlistVolume, 1);
-        if (Number.isFinite(Number(trackInput))) return this._clampVolume(trackInput, 1);
-        if (this.hasPersonalTrackVolume(ps)) {
-            const saved = this.getPersonalTrackVolumeInput(ps, { fallbackToShared: false });
-            if (Number.isFinite(Number(saved))) return this._clampVolume(saved, 1);
-        }
-        return this.getPersonalPlaylistVolume(ps?.parent);
-    }
-
-    /**
-     * One-time reset when the personal mix changed from absolute levels to
-     * factors on the GM's mix (14.16.0). Saved absolute slider values would
-     * otherwise be read as factors and change loudness silently.
-     * @returns {Promise<boolean>} Whether a reset was applied.
-     */
-    async migratePersonalMixModel() {
-        const CURRENT_MODEL = 1;
-        let stored = 0;
-        try {
-            stored = Number(game.settings?.get(MODULE_ID, "personalMixModel")) || 0;
-        } catch (_) {
-            return false;
-        }
-        if (stored >= CURRENT_MODEL) return false;
-        try {
-            await game.settings.set(MODULE_ID, "personalPlaylistVolumes", {});
-            await game.settings.set(MODULE_ID, "personalTrackVolumes", {});
-            await game.settings.set(MODULE_ID, "personalMixModel", CURRENT_MODEL);
-        } catch (err) {
-            debug("[Volume] Could not reset personal mix values for the factor model:", err?.message ?? err);
-            return false;
-        }
-        debug("[Volume] Personal mix values reset: sliders now scale the GM's mix.");
-        return true;
-    }
-
-    /**
-     * Resolves the effective target volume for live playback on this client:
-     * the GM's shared target (normalization, track volume, procedural variance)
-     * scaled by this client's personal factor. The GM's fades and mix changes
-     * therefore still reach a player who uses the personal mix.
-     * @param {PlaylistSound} ps The playlist sound document.
-     * @param {object} [options]
-     * @param {number} [options.sharedVolume] Shared GM target to use instead of recomputing.
-     * @param {number} [options.trackInput] Transient local track slider value.
-     * @param {number} [options.playlistVolume] Transient local playlist slider value.
-     * @returns {number} The target volume (0-1, logarithmic/converted scale).
-     */
-    resolveTargetVolume(ps, { sharedVolume, trackInput, playlistVolume } = {}) {
-        const shared = Number.isFinite(Number(sharedVolume))
+    resolveTargetVolume(ps, { sharedVolume } = {}) {
+        return Number.isFinite(Number(sharedVolume))
             ? this._clampVolume(sharedVolume, 0)
             : this._clampVolume(this.resolveSharedTargetVolume(ps), 0);
-
-        if (!this.isPersonalAudioMixEnabled()) return shared;
-        return this._clampVolume(shared * this.resolvePersonalMixFactor(ps, { trackInput, playlistVolume }), 0);
     }
 }
 

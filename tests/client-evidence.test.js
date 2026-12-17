@@ -54,7 +54,6 @@ test("clientEvidence projects per-client audio with the diagnostics gate closed 
   assert.equal(evidence.user.isGM, false);
   assert.equal(evidence.scene.id, "scene");
   assert.equal(evidence.moduleState.audioContexts.music, "running");
-  assert.equal(evidence.moduleState.personalAudioMix.trackOverrideCount, 1);
   assert.equal(JSON.stringify(evidence).includes("should-not-be-copied"), false);
   assert.deepEqual(writes, []);
 }));
