@@ -386,12 +386,12 @@ https://github.com/GnollStack/The-Sound-of-Silence/releases/latest/download/modu
 
 **Module ID:** `playlistenchantment` · Can be used alongside SoS, with some overlap.
 
-**SoS takes over:** the Currently Playing panel, fades, playlist looping, and the controls to play, stop, or skip all playlists.
+**SoS takes over:** the Currently Playing panel, playlist looping, and the controls to play, stop, or skip all playlists.
 
 **Features you can keep:** dragging files in to upload audio, prehear previews, hotbar macros, and the hotbar hover popup.
 
 > [!WARNING]
-> Use one module at a time for volume processing. Enchantment's optional normalization and ducking have not been tested alongside Playlist Volume and Lower Music. Turn off Enchantment's `alwaysFade` setting to avoid conflicting fades. SoS includes a guard for it, but disabling it is the simplest way to avoid overlap.
+> In Playlist Enchantment's channel mixer, switch off **Fade** for each channel where you want playlist-specific fades. Setting the duration to zero can still overwrite a playlist's saved fade. Check your playlist settings afterward and restore any affected durations. Leave Enchantment's normalization off when using Playlist Volume. Combining both modules' ducking features is untested.
 
 </details>
 

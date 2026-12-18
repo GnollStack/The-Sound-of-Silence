@@ -332,17 +332,19 @@ export async function performCrossfade(playlist, soundToFade, { recovery = false
 
   try {
     if (automatic && !PlaylistActionAuthority.isCurrent(authorityToken)) return false;
-    // Update the document to reflect the new playing state without triggering stopSound
-    // Once submitted, this operation retains completion ownership during a
-    // controller transfer. Other clients observe the two playing documents and
-    // defer scheduling until the transition has committed/settled.
-    if (automatic) {
-      // Persist the existing transition recipe atomically with its incoming
-      // selection. A new controller can now distinguish an in-progress fade
-      // from an overdue source, even if this author disconnects during loading.
+    // Recovery sees two playing documents during the load. It must never
+    // mistake this pair for an old fade left by a different, disconnected GM.
+    // Retire that recipe in the same write as the new selection. Manual fades
+    // still publish their own recipe only after the incoming media is ready.
+    const prior = !automatic && playlist.getFlag(MODULE_ID, "crossfadeTransition");
+    const replacesPriorPair = prior && prior.gmId !== game.user.id && (
+      (prior.outgoingSoundId === soundToFade.id && prior.incomingSoundId === soundToPlay.id) ||
+      (prior.outgoingSoundId === soundToPlay.id && prior.incomingSoundId === soundToFade.id)
+    );
+    if (automatic || replacesPriorPair) {
       await playlist.update({
         sounds: [{ _id: soundToPlay.id, playing: true, pausedTime: null }],
-        [`flags.${MODULE_ID}.crossfadeTransition`]: transition,
+        [`flags.${MODULE_ID}.crossfadeTransition`]: automatic ? transition : null,
       }, { render: false });
     } else {
       await soundToPlay.update({ playing: true, pausedTime: null }, { render: false });

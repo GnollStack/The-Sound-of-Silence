@@ -217,6 +217,43 @@ test("an automatic crossfade committed before handoff finishes one load and one 
   assert.equal(next.sound.playing, true);
 });
 
+for (const reverse of [true, false]) {
+  test(`manual skip after GM disconnect survives recovery while loading (${reverse ? "reverse" : "same"} pair)`, async t => {
+    const { gm, assistant } = environment(t);
+    assistant.active = false;
+    const { playlist, source, next } = fixture({ crossfade: true, useCustomAutoFade: true, customAutoFadeMs: 1000 });
+    game.playlists = [playlist];
+    playlist.flags.crossfadeTransition = {
+      gmId: assistant.id, seq: 1,
+      outgoingSoundId: reverse ? next.id : source.id,
+      incomingSoundId: reverse ? source.id : next.id,
+    };
+    const gate = deferred();
+    next.sound.loaded = false;
+    next.load = async () => { await gate.promise; next.sound.loaded = true; };
+    const pending = performCrossfade(playlist, source, { reason: "manual-next", incomingSound: next });
+    await flush();
+    const session = State.getCrossfadeSession(playlist);
+    try {
+      assert.equal(next.playing, true);
+      await runPlaybackRecoveryWatchdog("controller handoff");
+      assert.equal(next.playing, true, "recovery must not stop the new incoming track");
+      assert.equal(source.playing, true, "the crossfade must retain the source until media is ready");
+      assert.equal(playlist.flags.crossfadeTransition, null, "do not publish the manual fade before loading");
+    } finally {
+      gate.resolve();
+      await pending;
+      await session?.settle({ mode: "complete" });
+    }
+    assert.equal(await pending, true);
+    assert.equal(source.playing, false);
+    assert.equal(next.playing, true);
+    assert.equal(next.sound.plays, 1);
+    assert.equal(playlist.flags.crossfadeTransition.gmId, gm.id);
+    assert.equal(playlist.flags.crossfadeTransition.incomingSoundId, next.id);
+  });
+}
+
 test("a pending media lookup cannot arm a crossfade after authority is lost", async t => {
   const env = environment(t);
   const { playlist, source } = fixture({ crossfade: true, useCustomAutoFade: true, customAutoFadeMs: 1000 });
