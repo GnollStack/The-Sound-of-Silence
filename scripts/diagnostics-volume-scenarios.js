@@ -16,7 +16,6 @@ export const VOLUME_PLAYBACK_SCENARIOS = Object.freeze(["volume", "duck", "volum
 export const VOLUME_SYNC_SCENARIOS = Object.freeze(["volumeReplication"]);
 
 const GAIN_TOLERANCE = 0.01;
-const DUCK_SETTINGS = ["duckActive", "duckLevel", "duckFadeMs"];
 
 const toGain = (position) => foundry.audio.AudioHelper.inputToVolume(position);
 const toPosition = (gain) => foundry.audio.AudioHelper.volumeToInput(gain);
@@ -24,20 +23,6 @@ const soundGain = (sound) => Number(sound?.gain?.value);
 const localMaster = (playlist) =>
   Mixer.describe().playlists.find((row) => row.playlistId === playlist.id && row.channel === "music") ?? null;
 const localDuckGain = () => Mixer.describe().channels.find((row) => row.channel === "music")?.gain ?? null;
-const duckButton = () => globalThis.document?.querySelector?.('.currently-playing [data-sos-action="toggleDuck"]') ?? null;
-
-/** Save the three Duck settings and return a function that puts them back. */
-function captureDuckSettings(api, tools) {
-  const original = Object.fromEntries(DUCK_SETTINGS.map((key) => [key, tools.getGameSetting(key)]));
-  return async () => {
-    api.duck.release("automation", { fadeMs: 0 });
-    await tools.setGameSetting("duckLevel", original.duckLevel);
-    await tools.setGameSetting("duckFadeMs", original.duckFadeMs);
-    if (tools.getGameSetting("duckActive") !== original.duckActive) {
-      await tools.setGameSetting("duckActive", original.duckActive);
-    }
-  };
-}
 
 /**
  * @param {string} scenario One of VOLUME_PLAYBACK_SCENARIOS.
@@ -179,56 +164,42 @@ async function runDuck({ api, runId, tests, tools, cleanups, onPlaylist }) {
     () => approximately(localDuckGain(), gain, GAIN_TOLERANCE),
     { timeoutMs: 1500, intervalMs: 20 }
   );
-  const buttonShows = (active) => waitForCondition(() => {
-    const button = duckButton();
-    return !!button && button.getAttribute("aria-pressed") === String(active) &&
-      button.classList.contains("active") === active;
-  }, { timeoutMs: 1000, intervalMs: 25 });
-
-  const restoreDuckSettings = captureDuckSettings(api, tools);
+  const key = `automation-${runId}`;
+  const overlay = `${key}-overlay`;
   try {
-    if (api.duck.isActive()) await api.duck.set(false);
-    await tools.setGameSetting("duckFadeMs", 100);
-    await tools.setGameSetting("duckLevel", 0.5);
-
     await playlist.playSound(track);
     const started = await tools.waitForPlayingSound(playlist, { soundId: track.id, requireMedia: true });
     record(tests, "duck fixture starts live media", () => !!started && tools.isAudioReady());
     record(tests, "the music channel starts unducked", () =>
-      approximately(localDuckGain(), 1, GAIN_TOLERANCE) && api.duck.isActive() === false
+      approximately(localDuckGain(), 1, GAIN_TOLERANCE) && !api.duck.state().active
     );
     events.length = 0;
 
-    await api.duck.set(true);
+    api.duck.hold(key, { level: 0.5, fadeMs: 100 });
     const ducked = await duckAt(toGain(0.5));
     record(tests, "Duck holds the music channel at the Duck level", () =>
-      ducked && api.duck.isActive() === true && api.duck.state().holds.includes("gm")
+      ducked && api.duck.state().holds.includes(key)
     );
     record(tests, "Duck leaves the track's gain and the playlist master alone", () =>
       approximately(soundGain(track.sound), track.volume, GAIN_TOLERANCE) &&
       approximately(localMaster(playlist)?.gain, 1, GAIN_TOLERANCE)
     );
-    const shownOn = await buttonShows(true);
-    record(tests, "the Duck button shows that Duck is on", () => shownOn);
-
-    await tools.setGameSetting("duckLevel", 0.25);
+    api.duck.hold(key, { level: 0.25, fadeMs: 100 });
     const deeper = await duckAt(toGain(0.25));
     record(tests, "a new Duck level reaches music that is already ducked", () => deeper);
 
-    const held = api.duck.hold("automation", { level: 0.1, fadeMs: 50 });
+    const held = api.duck.hold(overlay, { level: 0.1, fadeMs: 50 });
     const lowest = await duckAt(toGain(0.1));
-    record(tests, "a named hold below the GM's level wins", () => lowest && held.holds.length === 2);
-    api.duck.release("automation", { fadeMs: 50 });
-    const backToSwitch = await duckAt(toGain(0.25));
-    record(tests, "releasing the named hold returns to the GM's level", () => backToSwitch);
+    record(tests, "a named hold below the first hold's level wins", () => lowest && held.holds.length === 2);
+    api.duck.release(overlay, { fadeMs: 50 });
+    const backToFirst = await duckAt(toGain(0.25));
+    record(tests, "releasing the named hold returns to the first hold's level", () => backToFirst);
 
-    await api.duck.set(false);
+    api.duck.release(key, { fadeMs: 100 });
     const restored = await duckAt(1);
-    record(tests, "switching Duck off returns the music channel to full", () =>
-      restored && api.duck.isActive() === false && api.duck.state().holds.length === 0
+    record(tests, "releasing the last hold returns the music channel to full", () =>
+      restored && !api.duck.state().active && api.duck.state().holds.length === 0
     );
-    const shownOff = await buttonShows(false);
-    record(tests, "the Duck button shows that Duck is off", () => shownOff);
     record(tests, "duckChanged reports every change in order", () =>
       events.length === 5 &&
       events[0].ducked === true && approximately(events[0].level, toGain(0.5)) &&
@@ -236,7 +207,8 @@ async function runDuck({ api, runId, tests, tools, cleanups, onPlaylist }) {
       events[4].ducked === false && events[4].level === 1 && events[4].holds.length === 0
     );
   } finally {
-    await restoreDuckSettings();
+    api.duck.release(overlay, { fadeMs: 0 });
+    api.duck.release(key, { fadeMs: 0 });
   }
   return playlist;
 }
@@ -390,40 +362,21 @@ async function runVolumeReplication({ api, runId, tests, tools, collectDiagnosti
     }
   };
 
-  const restoreDuckSettings = captureDuckSettings(api, tools);
-  try {
-    if (api.duck.isActive()) await api.duck.set(false);
-    await tools.setGameSetting("duckFadeMs", 100);
-    await tools.setGameSetting("duckLevel", 0.5);
+  await playlist.playSound(track);
+  const started = await tools.waitForPlayingSound(playlist, { soundId: track.id, requireMedia: true });
+  record(tests, "GM volume fixture starts live media", () => !!started);
+  await expectOnEveryClient("plays the track through the mixer at full Playlist Volume", (client) =>
+    live(client)?.routed === true && near(live(client)?.gainValue, track.volume) && near(master(client)?.gain, 1)
+  );
 
-    await playlist.playSound(track);
-    const started = await tools.waitForPlayingSound(playlist, { soundId: track.id, requireMedia: true });
-    record(tests, "GM volume fixture starts live media", () => !!started);
-    await expectOnEveryClient("plays the track through the mixer at full Playlist Volume", (client) =>
-      live(client)?.routed === true && near(live(client)?.gainValue, track.volume) && near(master(client)?.gain, 1)
-    );
+  await api.volume.setPlaylist(playlist, 0.5);
+  await expectOnEveryClient("master node follows Playlist Volume", (client) =>
+    near(master(client)?.gain, toGain(0.5)) && near(live(client)?.gainValue, track.volume)
+  );
 
-    await api.volume.setPlaylist(playlist, 0.5);
-    await expectOnEveryClient("master node follows Playlist Volume", (client) =>
-      near(master(client)?.gain, toGain(0.5)) && near(live(client)?.gainValue, track.volume)
-    );
-
-    await api.volume.setTrack(track, 0.8);
-    await expectOnEveryClient("track gain follows the saved track volume", (client) =>
-      near(live(client)?.gainValue, track.volume) && near(master(client)?.gain, toGain(0.5))
-    , { waitMs: 3000 });
-
-    await api.duck.set(true);
-    await expectOnEveryClient("ducks with the GM's switch", (client) =>
-      near(duck(client)?.gain, toGain(0.5)) && (client.mixer?.duckHolds ?? []).includes("gm")
-    );
-
-    await api.duck.set(false);
-    await expectOnEveryClient("returns from Duck", (client) =>
-      near(duck(client)?.gain, 1) && (client.mixer?.duckHolds ?? []).length === 0
-    );
-  } finally {
-    await restoreDuckSettings();
-  }
+  await api.volume.setTrack(track, 0.8);
+  await expectOnEveryClient("track gain follows the saved track volume", (client) =>
+    near(live(client)?.gainValue, track.volume) && near(master(client)?.gain, toGain(0.5))
+  , { waitMs: 3000 });
   return playlist;
 }

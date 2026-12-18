@@ -6,7 +6,6 @@ import { AdvancedShuffle, SHUFFLE_PATTERNS } from "./advanced-shuffle.js";
 import { LegacyLoopMigrationLauncher } from "./legacy-loop-migration.js";
 import { debug, MODULE_ID } from "./utils.js";
 import { PlaybackControllerConfig } from "./playback/controller-config.js";
-import { Duck, DUCK_DEFAULTS } from "./volume/duck.js";
 
 export function registerSettings({
   reconcileSoundscapeEngines,
@@ -89,38 +88,6 @@ export function registerSettings({
     config: true,
     type: Boolean,
     default: false,
-  });
-
-  game.settings.register(MODULE_ID, "duckLevel", {
-    name: "Duck: Music Level",
-    hint: "How loud music stays for everyone while the GM's Duck switch is on, as a volume slider position: 0.4 is a slider at 40%, and 0 is silence. Only playlists on the Music channel are ducked.",
-    scope: "world",
-    config: true,
-    type: Number,
-    range: { min: 0, max: 1, step: 0.05 },
-    default: DUCK_DEFAULTS.level,
-    // A new level reaches music that is already ducked.
-    onChange: () => Duck.apply(),
-  });
-
-  game.settings.register(MODULE_ID, "duckFadeMs", {
-    name: "Duck: Fade Time (ms)",
-    hint: "How long the music takes to drop when Duck is switched on, and to return when it is switched off.",
-    scope: "world",
-    config: true,
-    type: Number,
-    range: { min: 0, max: 5000, step: 50 },
-    default: DUCK_DEFAULTS.fadeMs,
-  });
-
-  // Written by the GM's Duck button and key; every client follows it.
-  game.settings.register(MODULE_ID, "duckActive", {
-    name: "Duck Active",
-    scope: "world",
-    config: false,
-    type: Boolean,
-    default: false,
-    onChange: () => Duck.apply(),
   });
 
   game.settings.register(MODULE_ID, "soundscapeProceduralSyncEnabled", {

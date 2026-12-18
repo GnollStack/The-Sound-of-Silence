@@ -1,7 +1,7 @@
-<div class="sos-volume-col sos-track-volume-col" data-tooltip="{{#if volume.disabled}}{{ volume.dataset.tooltip }}{{else}}{{ sos.volumeAudience.tooltip }}{{/if}}">
+<div class="sos-volume-col sos-track-volume-col">
     {{#if sos.classicVolume}}<strong>{{#if sos.pairedVolumes}}Track{{else}}Track Volume{{/if}}</strong>{{/if}}
     {{#unless sos.pairedVolumes}}
-    <span class="sos-volume-audience"><i class="fa-solid {{ sos.volumeAudience.icon }}" inert></i> {{ sos.volumeAudience.label }}</span>
+    <span class="sos-volume-audience"{{#if sos.trackVolumeHint}} data-sos-volume-hint="{{ sos.trackVolumeHint }}"{{/if}}><i class="fa-solid {{ sos.volumeAudience.icon }}" inert></i> {{ sos.volumeAudience.label }}</span>
     <span class="sos-volume-note">{{#if sos.volumeAudience.everyone}}Saved{{else}}Temporary{{/if}}</span>
     {{/unless}}
     {{#if sos.volumeAudience.everyone}}

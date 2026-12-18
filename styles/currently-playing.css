@@ -39,30 +39,6 @@
   flex: 0 0 auto;
 }
 
-/* The GM's Duck switch, beside Foundry's pin. Amber while music is ducked. */
-.playlists-sidebar .currently-playing.global-control > .playlist-header .sos-duck-toggle {
-  display: inline-flex;
-  width: auto;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 4px;
-  padding: 0 4px;
-  font-size: var(--font-size-12);
-}
-
-.currently-playing.sos-no-sounds > .playlist-sounds,
-.currently-playing.sos-no-sounds .pin,
-.currently-playing .sos-duck-toggle.active .sos-duck-off,
-.currently-playing .sos-duck-toggle:not(.active) .sos-duck-on {
-  display: none !important;
-}
-
-.playlists-sidebar .currently-playing.global-control > .playlist-header .sos-duck-toggle.active {
-  --button-text-color: var(--sos-checkbox-accent);
-  --button-hover-text-color: var(--sos-amber-bright);
-  text-shadow: 0 0 6px var(--sos-active-glow);
-}
-
 .currently-playing.global-control .playlist-sounds.plain {
   display: block !important;
   flex: 1 1 auto;
@@ -881,7 +857,25 @@ body.theme-light .currently-playing .sos-now-playing.sos-progress-card {
   color: var(--sos-text-secondary);
 }
 
-.playlists-sidebar .global-volume .sos-volume-audience,
+.playlists-sidebar [data-sos-volume-hint] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.playlists-sidebar .global-control button.sos-volume-info {
+  flex: none;
+  color: inherit;
+  font-size: var(--font-size-12);
+  cursor: help;
+}
+
+.playlists-sidebar .global-control button.sos-volume-info:is(:hover, :focus-visible) {
+  color: var(--sos-checkbox-accent);
+}
+
+.playlists-sidebar .global-volume .sos-volume-info,
 .currently-playing .sos-independent,
 .currently-playing .sos-volume-col .sos-percent {
   margin-left: auto;

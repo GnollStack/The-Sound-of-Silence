@@ -11,8 +11,7 @@ import { PlaybackClock } from "./playback-clock.js";
 import { State } from "./state-manager.js";
 import { findSoundById } from "./sound-cache.js";
 import { Mixer } from "./volume/mixer.js";
-import { Duck, syncPlayingVisibility } from "./volume/duck.js";
-import { syncVolumeReadout, handleVolumeKey, commitVolumePercent } from "./volume/volume-controls.js";
+import { attachVolumeHints, handleVolumeWheel, syncVolumeReadout, handleVolumeKey, commitVolumePercent } from "./volume/volume-controls.js";
 import { filterPlaylistDirectory, formatVolumePercent } from "./core-helpers.js";
 import {
     breakLoopWithin,
@@ -42,19 +41,20 @@ const PLAYLIST_SCROLL_TARGETS = Object.freeze({
 
 const SOUNDSCAPE_MODE_ICON = { icon: "fa-solid fa-dice-d20", label: "Soundscape" };
 
+const SHARED_VOLUME_HINT = "Volume changes here affect everyone. Each listener's personal volume settings still apply.";
+const LOCKED_VOLUME_HINT = "This playlist's volume settings are updated the next time it stops playing.";
+
 /** Who hears a change made with the volume sliders of a card. */
 const VOLUME_AUDIENCE = Object.freeze({
     everyone: Object.freeze({
         everyone: true,
         label: "Everyone",
         icon: "fa-users",
-        tooltip: "Saved for this track. Everyone hears the change each time it plays.",
     }),
     onlyYou: Object.freeze({
         everyone: false,
         label: "Only you",
         icon: "fa-user",
-        tooltip: "This slider changes the track for you only. It lasts until the GM changes the track's volume or you reload.",
     }),
 });
 
@@ -949,9 +949,6 @@ async function _wrapPreparePlayingContext(wrapped, context, options) {
 
     if (!context.currentlyPlaying) return;
 
-    // The GM's Duck button in the header.
-    context.currentlyPlaying.sosDuck = Duck.control();
-
     const trackDisplay = game.settings.get(MODULE_ID, "trackVolumeDisplay");
     const soundContexts = Array.from(context.currentlyPlaying.sounds);
     const seen = new Set(soundContexts.map((soundCtx) => `${soundCtx.playlistId}:${soundCtx.id}`));
@@ -1020,7 +1017,6 @@ async function _wrapPreparePlayingContext(wrapped, context, options) {
         const playlistVolume = normEnabled
             ? Flags.getPlaylistFlag(playlist, "normalizedVolume") ?? 0.5
             : Flags.getPlaylistFlag(playlist, "playlistVolume") ?? 1;
-        const lockedTooltip = "This playlist's volume settings are updated the next time it stops playing.";
 
         const playbackMode = Flags.getPlaybackMode(playlist);
         const silenceEnabled = playbackMode.silence;
@@ -1126,7 +1122,8 @@ async function _wrapPreparePlayingContext(wrapped, context, options) {
             playlistVolumePercent: Math.round(playlistVolume * 100),
             playlistVolume,
             playlistVolumeLocked: normEnabled,
-            playlistVolumeTooltip: normEnabled ? lockedTooltip : "Saved for everyone. Adjusts this playlist, except tracks marked Independent.",
+            playlistVolumeHint: normEnabled ? LOCKED_VOLUME_HINT : SHARED_VOLUME_HINT,
+            trackVolumeHint: normEnabled && !hasOverride ? LOCKED_VOLUME_HINT : (ps.isOwner ? SHARED_VOLUME_HINT : null),
             progressPct: progressPct.toFixed(2),
             ...fadeZones,
             isGM: game.user.isGM,
@@ -1145,7 +1142,6 @@ async function _wrapPreparePlayingContext(wrapped, context, options) {
         // An unconverted playlist still forces one level on its tracks.
         if (normEnabled && !hasOverride && soundCtx.volume) {
             soundCtx.volume.disabled = true;
-            soundCtx.volume.dataset = { ...soundCtx.volume.dataset, tooltip: lockedTooltip };
         }
     }
 
@@ -1596,8 +1592,7 @@ function _syncCurrentlyPlayingVisibility(app, cp) {
     const hasRenderedRows = !!cp.querySelector(".sound, .sos-soundscape-strip");
     const nativeCount = app?._playing?.sounds?.length ?? 0;
     const wasHidden = cp.hidden;
-    const canRestore = !!cp.querySelector(".sos-duck-toggle.active");
-    syncPlayingVisibility(cp, hasRenderedRows || nativeCount > 0, canRestore);
+    cp.hidden = !hasRenderedRows && nativeCount === 0;
     if (cp.hidden === wasHidden) return;
     const shouldShow = !cp.hidden;
     debug(
@@ -1619,13 +1614,7 @@ function _onRenderPlaylistDirectory(app, html, context, options) {
     _schedulePlaylistDirectoryScrollRestore(app, "renderPlaylistDirectory");
     _attachPlaylistDirectoryWheelGuard(el);
 
-    const header = el.querySelector?.(".global-volume .playlist-header");
-    if (header && !header.querySelector(".sos-volume-audience")) {
-        const badge = document.createElement("span");
-        badge.className = "sos-volume-audience";
-        badge.textContent = "Only you";
-        header.append(badge);
-    }
+    attachVolumeHints(el);
 
     const cp = el.querySelector?.(".currently-playing") ?? el.closest?.(".currently-playing");
     if (!cp) return;
@@ -1645,9 +1634,9 @@ function _onRenderPlaylistDirectory(app, html, context, options) {
     cp.removeEventListener("change", commitVolumePercent);
     cp.addEventListener("change", commitVolumePercent);
 
-    // Delegated change handler for playlist volume sliders
-    cp.removeEventListener("change", _handlePlaylistVolumeChange);
-    cp.addEventListener("change", _handlePlaylistVolumeChange);
+    // Delegated changes for the track and playlist pickers
+    cp.removeEventListener("change", _handleVolumeChange);
+    cp.addEventListener("change", _handleVolumeChange);
 
     cp.removeEventListener("input", _handlePlaylistVolumeInput);
     cp.addEventListener("input", _handlePlaylistVolumeInput);
@@ -1789,12 +1778,6 @@ async function _runSosAction(event, actionEl) {
             }
             return;
         }
-        case "toggleDuck": {
-            // Every client, this one included, follows the setting's onChange.
-            await Duck.toggle();
-            break;
-        }
-
         case "toggleSoundscapeGroup": {
             const playlist = game.playlists.get(playlistId);
             if (!playlist) return;
@@ -1807,10 +1790,20 @@ async function _runSosAction(event, actionEl) {
     }
 }
 
-/**
- * Handle change events on the playlist volume slider.
- */
-async function _handlePlaylistVolumeChange(event) {
+/** Handle changes from the Currently Playing volume pickers. */
+async function _handleVolumeChange(event) {
+    const track = event.target.closest(".sos-volume-col .sound-volume");
+    if (track) {
+        // Foundry adds a percentage tooltip later in this same change event.
+        // Our track row already shows the percent. Keep the native ARIA value.
+        queueMicrotask(() => {
+            if (track.dataset.tooltipText !== foundry.audio.AudioHelper.volumeToPercentage(track.value)) return;
+            delete track.dataset.tooltipText;
+            if (game.tooltip.element === track) game.tooltip.deactivate();
+        });
+        return;
+    }
+
     const slider = event.target.closest(".sos-playlist-volume-slider");
     if (!slider) return;
 
@@ -1903,6 +1896,7 @@ function _handlePlaylistDirectoryWheel(event) {
 }
 
 function _handleCurrentlyPlayingWheel(event) {
+    if (handleVolumeWheel(event)) return;
     const cp = event.currentTarget;
     const list = cp?.querySelector?.(":scope > .playlist-sounds.plain")
         ?? cp?.querySelector?.(".playlist-sounds.plain");

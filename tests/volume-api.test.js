@@ -7,7 +7,7 @@ import { readFile } from "node:fs/promises";
 const { formatVolumePercent, mapLegacyVolumeConfig } = await import("../scripts/core-helpers.js");
 const { Mixer } = await import("../scripts/volume/mixer.js");
 const { createDuckApi, createVolumeApi, registerVolumeApiHooks } = await import("../scripts/volume/volume-api.js");
-const { syncVolumeReadout, commitVolumePercent, handleVolumeKey } = await import("../scripts/volume/volume-controls.js");
+const { attachVolumeHints, handleVolumeWheel, syncVolumeReadout, commitVolumePercent, handleVolumeKey } = await import("../scripts/volume/volume-controls.js");
 const { API } = await import("../scripts/api.js");
 
 const MODULE_ID = "the-sound-of-silence";
@@ -45,7 +45,7 @@ function withWorld(t, { isGM = true, settings = {} } = {}) {
   const previous = {
     user: game.user, settings: game.settings, helper: foundry.audio.AudioHelper, notifications: ui.notifications,
   };
-  const store = { duckActive: false, duckLevel: 0.4, duckFadeMs: 500, globalPlaylistVolume: 0.5, globalAmbientVolume: 0.25, ...settings };
+  const store = { globalPlaylistVolume: 0.5, globalAmbientVolume: 0.25, ...settings };
   const writes = [];
   game.user = { id: "u1", isGM, active: true };
   game.settings = {
@@ -197,20 +197,15 @@ test("api.volume.describe multiplies the stages a track passes through", (t) => 
   assert.deepEqual([volume.describe(sound).channel, volume.describe(sound).duck], [0.25, 1], "a sound's own channel wins");
 });
 
-test("api.duck switches the GM's Duck and holds this client by name", async (t) => {
-  const { writes } = withWorld(t);
+test("api.duck holds this client by name and ignores former world settings", (t) => {
+  const { writes } = withWorld(t, { settings: { duckActive: true, duckLevel: 0 } });
   const duck = createDuckApi();
-
-  assert.equal(duck.isActive(), false);
-  assert.equal(await duck.set(true), true);
-  assert.equal(await duck.toggle(), false);
-  assert.deepEqual(writes, [["duckActive", true], ["duckActive", false]]);
-
+  assert.equal(duck.state().active, false);
   let state = duck.hold("narration");
-  close(state.level, curve(0.4), "the default is the Duck level setting");
+  close(state.level, curve(0.4), "default level");
   assert.deepEqual(state.holds, ["narration"]);
   assert.deepEqual(state.settings, { level: 0.4, fadeMs: 500 });
-  assert.equal(state.active, false, "a named hold is not the GM's switch");
+  assert.equal(state.active, true);
 
   state = duck.hold("stinger", { level: 0.2, fadeMs: 0 });
   close(state.level, curve(0.2));
@@ -218,20 +213,17 @@ test("api.duck switches the GM's Duck and holds this client by name", async (t) 
   close(state.level, curve(0.4));
   assert.equal(duck.release("narration").level, 1);
   assert.deepEqual(duck.state().holds, []);
-
-  assert.throws(() => duck.hold("gm"), /Duck switch/);
-  assert.throws(() => duck.release("gm"), /Duck switch/);
+  assert.equal(duck.state().active, false);
+  assert.deepEqual(writes, []);
   assert.throws(() => duck.hold(""), TypeError);
   assert.throws(() => duck.hold("x", { level: 2 }), RangeError);
 });
 
-test("a player cannot switch the GM's Duck but can hold their own client", async (t) => {
+test("a player can hold their own client", (t) => {
   const { writes } = withWorld(t, { isGM: false });
   const duck = createDuckApi();
-  await assert.rejects(duck.set(true), /Only a GM/);
-  await assert.rejects(duck.toggle(), /Only a GM/);
-  assert.deepEqual(writes, []);
   close(duck.hold("my-sound", { level: 0.5, fadeMs: 0 }).level, curve(0.5));
+  assert.deepEqual(writes, []);
 });
 
 test("duckChanged fires when the level or the holds change, and not otherwise", (t) => {
@@ -294,7 +286,7 @@ test("volumeChanged reports saved track and playlist changes", (t) => {
 test("the API exposes the volume and duck groups and their events", (t) => {
   withWorld(t);
   assert.deepEqual(Object.keys(API.volume).sort(), ["describe", "getPlaylist", "getTrack", "setPlaylist", "setTrack"]);
-  assert.deepEqual(Object.keys(API.duck).sort(), ["hold", "isActive", "release", "set", "state", "toggle"]);
+  assert.deepEqual(Object.keys(API.duck).sort(), ["hold", "release", "state"]);
 
   for (const event of ["volumeChanged", "duckChanged"]) {
     const hook = API.on(event, () => {});
@@ -319,12 +311,11 @@ test("the automation lists the volume scenarios and they create only owned fixtu
   assert.equal(typeof getPlaybackFixtureCounts, "function");
 
   // Fixtures must come from the automation's own helpers, which mark and
-  // prefix them, and world settings must be put back.
+  // prefix them, and world settings must stay untouched.
   const source = await readFile(new URL("../scripts/diagnostics-volume-scenarios.js", import.meta.url), "utf8");
   assert.doesNotMatch(source, /Playlist\.create\(|\.delete\(|game\.settings\.set\(/);
   assert.equal((source.match(/tools\.createFixturePlaylist\(/g) ?? []).length, 4);
-  assert.equal((source.match(/= captureDuckSettings\(api, tools\)/g) ?? []).length, 2, "both Duck scenarios restore the settings");
-  assert.equal((source.match(/await restoreDuckSettings\(\)/g) ?? []).length, 2);
+  assert.doesNotMatch(source, /tools\.setGameSetting\(/);
 });
 
 test("the volume sliders show who hears them and a percent, and the personal styles are gone", async () => {
@@ -335,9 +326,13 @@ test("the volume sliders show who hears them and a percent, and the personal sty
   assert.match(template, /sos.ignoresPlaylistVolume/);
   assert.match(template, /sos.pairedVolumes[\s\S]*sos-classic-volumes/);
   assert.match(track, /sos.volumeAudience.everyone[\s\S]*resetTrackVolume/);
+  for (const source of [playlist, template]) assert.match(source, /data-sos-volume-hint=".*playlistVolumeHint.*">.*Everyone/);
+  assert.match(track, /#if sos.trackVolumeHint}} data-sos-volume-hint=/);
+  assert.doesNotMatch(template, /<summary[^>]*data-tooltip/);
   for (const source of [playlist, track]) {
     assert.match(source, /class="sos-vol-percent" min="0" max="100" step="1"/);
     assert.match(source, /step="0.01"/);
+    assert.doesNotMatch(source, /<(?:div|span|range-picker|input)\b[^>]*data-tooltip/);
   }
 
   const panel = await readFile(new URL("../scripts/currently-playing.js", import.meta.url), "utf8");
@@ -347,6 +342,82 @@ test("the volume sliders show who hears them and a percent, and the personal sty
 
   const styles = await readFile(new URL("../styles/currently-playing.css", import.meta.url), "utf8");
   assert.doesNotMatch(styles, /sos-personal/);
+});
+
+test("volume hints survive rerenders and do not toggle the native header", (t) => {
+  const previous = game.tooltip;
+  t.after(() => { game.tooltip = previous; });
+  game.tooltip = {
+    activate(button) { this.element = button; },
+    deactivate() { this.element = null; },
+  };
+  const parent = () => ({
+    dataset: {},
+    children: [],
+    ownerDocument: {
+      createElement: () => Object.assign(new EventTarget(), {
+        dataset: {},
+        setAttribute(name, value) { this[name] = value; },
+      }),
+    },
+    querySelector() { return this.children[0]; },
+    append(child) { this.children.push(child); },
+  });
+  const header = parent();
+  const shared = parent();
+  shared.dataset.sosVolumeHint = "Volume changes here affect everyone.";
+  const root = { querySelector: () => header, querySelectorAll: () => [shared] };
+  attachVolumeHints(root);
+  attachVolumeHints(root);
+  assert.equal(header.children.length, 1);
+  assert.equal(shared.children.length, 1);
+  const [info] = header.children;
+  assert.match(info["aria-label"], /without affecting other players/);
+  assert.equal(info.dataset.tooltip, "");
+  assert.equal(shared.dataset.tooltip, undefined);
+  assert.equal(shared.dataset.tooltipText, undefined);
+  assert.equal(shared.children[0].dataset.tooltip, "");
+  assert.equal(shared.children[0]["aria-label"], shared.dataset.sosVolumeHint);
+  const click = new Event("click", { bubbles: true });
+  info.dispatchEvent(click);
+  assert.equal(click.cancelBubble, true);
+  assert.equal(game.tooltip.element, info);
+  shared.children[0].dispatchEvent(new Event("focus"));
+  info.dispatchEvent(new Event("blur"));
+  assert.equal(game.tooltip.element, shared.children[0]);
+  shared.children[0].dispatchEvent(new Event("blur"));
+  assert.equal(game.tooltip.element, null);
+});
+
+test("wheel moves volume by five points once, without rounding fine adjustments to multiples of five", () => {
+  const writes = [];
+  const picker = { set value(v) { writes.push(v); } };
+  const input = { matches: () => true, closest: () => picker };
+  const wheel = (valueAsNumber, deltaY, consumed = true) => {
+    input.valueAsNumber = valueAsNumber;
+    const event = new Event("wheel", { bubbles: true, cancelable: true });
+    Object.assign(event, { deltaY });
+    Object.defineProperty(event, "target", { value: input });
+    assert.equal(handleVolumeWheel(event), consumed);
+    assert.equal(event.defaultPrevented, consumed);
+    assert.equal(event.cancelBubble, consumed);
+  };
+  wheel(0.32, -120);
+  wheel(0.37, 1);
+  wheel(0.98, -1);
+  wheel(0.02, 100);
+  wheel(1, -1);
+  wheel(0, 1);
+  wheel(0.5, 0, false);
+  input.readOnly = true;
+  wheel(0.5, 1, false);
+  input.readOnly = false;
+  picker.disabled = true;
+  wheel(0.5, -1, false);
+  picker.disabled = false;
+  input.matches = () => false;
+  wheel(0.5, 1, false);
+  assert.deepEqual(writes, [0.37, 0.32, 1, 0]);
 });
 
 test("percent entry uses the picker and respects locks, invalid values and Escape", () => {

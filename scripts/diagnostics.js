@@ -49,9 +49,6 @@ const SETTINGS_SCHEMA = Object.freeze({
   debugCurrentlyPlayingTimestamps: { type: "boolean" },
   enableMcpDiagnostics: { type: "boolean" },
   newTracksAtFullVolume: { type: "boolean" },
-  duckLevel: { type: "number", min: 0, max: 1 },
-  duckFadeMs: { type: "number", min: 0, max: 5000 },
-  duckActive: { type: "boolean" },
   soundscapeProceduralSyncEnabled: { type: "boolean" },
   shufflePattern: {
     type: "string",

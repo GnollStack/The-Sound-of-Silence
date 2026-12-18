@@ -84,11 +84,8 @@ class SoundOfSilenceAPI {
         this.volume = createVolumeApi();
 
         /**
-         * Duck: lower the music while something else should be heard.
-         * set, toggle and isActive use the GM's switch for everyone;
-         * hold and release duck this client only; state reports both.
+         * Named holds lower Music playlists on this client only.
          * @example
-         * await api.duck.set(true);
          * api.duck.hold("narration", { level: 0.3, fadeMs: 400 });
          * api.duck.release("narration");
          */

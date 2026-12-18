@@ -2,13 +2,6 @@
 <div class="currently-playing global-control {{ class }}">
     <header class="playlist-header">
         <strong>{{ localize "PLAYLIST.CurrentlyPlaying" }}</strong>
-        {{#if sosDuck.show}}
-        <button type="button" class="inline-control sos-duck-toggle{{#if sosDuck.active}} active{{/if}}"
-                data-tooltip aria-label="{{ sosDuck.label }}" aria-pressed="{{ sosDuck.active }}" data-sos-action="toggleDuck">
-            <i class="fa-solid fa-volume-low" inert></i>
-            <span class="sos-duck-off">Lower Music</span><span class="sos-duck-on">Restore Music</span>
-        </button>
-        {{/if}}
         <button type="button" class="inline-control pin icon fa-solid fa-caret-{{ pin.caret }}"
                 data-tooltip aria-label="{{ localize pin.label }}" data-action="pinCurrentlyPlaying"></button>
     </header>

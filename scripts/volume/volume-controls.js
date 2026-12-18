@@ -6,6 +6,39 @@ import { formatVolumePercent } from "../core-helpers.js";
 import { Flags } from "../flag-service.js";
 import { debug } from "../utils.js";
 
+const PERSONAL_HINT = "These sliders adjust what you hear without affecting other players.";
+
+/** Add help to the native channel header and each shared volume label, including popouts. */
+export function attachVolumeHints(root) {
+  const header = root.querySelector(".global-volume .playlist-header");
+  if (header) addVolumeHint(header, PERSONAL_HINT);
+  for (const label of root.querySelectorAll("[data-sos-volume-hint]")) {
+    addVolumeHint(label, label.dataset.sosVolumeHint);
+  }
+}
+
+function addVolumeHint(parent, text) {
+  if (parent.querySelector(".sos-volume-info")) return;
+  const button = parent.ownerDocument.createElement("button");
+  button.type = "button";
+  button.className = "inline-control icon fa-solid fa-circle-info sos-volume-info";
+  button.setAttribute("aria-label", text);
+  button.dataset.tooltip = "";
+  // Foundry handles pointer hover. Also expose the hint to keyboard and touch users.
+  const show = () => {
+    if (game.tooltip.element !== button) game.tooltip.activate(button);
+  };
+  button.addEventListener("focus", show);
+  button.addEventListener("click", event => {
+    event.stopPropagation(); // The channel header also toggles the slider panel.
+    show();
+  });
+  button.addEventListener("blur", () => {
+    if (game.tooltip.element === button) game.tooltip.deactivate();
+  });
+  parent.append(button);
+}
+
 function _cssAttrSelector(attribute, value) {
   const text = String(value ?? "");
   const escaped = globalThis.CSS?.escape
@@ -70,6 +103,22 @@ export function commitVolumePercent(event) {
     picker.value = input.valueAsNumber / 100;
   }
   syncVolumeReadout(picker, Number(picker.value));
+}
+
+// Foundry 14 uses a 0.05 step in the playlist sidebar. Keep 0.01 for drag,
+// keyboard and typed edits, and consume the wheel before Foundry steps it again.
+export function handleVolumeWheel(event) {
+  const input = event.target;
+  if (!input.matches?.('.sos-volume-col range-picker input[type="range"]')) return false;
+  const picker = input.closest("range-picker");
+  if (!picker || picker.disabled || input.disabled || input.readOnly || !event.deltaY) return false;
+
+  event.preventDefault();
+  event.stopPropagation();
+  const current = Math.round(input.valueAsNumber * 100);
+  const next = Math.max(0, Math.min(100, current - 5 * Math.sign(event.deltaY)));
+  if (next !== current) picker.value = next / 100;
+  return true;
 }
 
 export function handleVolumeKey(event) {

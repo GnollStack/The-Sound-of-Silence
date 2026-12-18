@@ -1,9 +1,9 @@
-<div class="sos-volume-col sos-playlist-volume-col" data-playlist-id="{{ playlistId }}" data-tooltip="{{ sos.playlistVolumeTooltip }}">
+<div class="sos-volume-col sos-playlist-volume-col" data-playlist-id="{{ playlistId }}">
     {{#if sos.pairedVolumes}}
     <strong>Playlist</strong>
     {{else}}
     <strong>Playlist Volume</strong>
-    <span class="sos-volume-audience"><i class="fa-solid fa-users" inert></i> Everyone</span>
+    <span class="sos-volume-audience" data-sos-volume-hint="{{ sos.playlistVolumeHint }}"><i class="fa-solid fa-users" inert></i> Everyone</span>
     {{/if}}
     <label class="sos-percent"><input type="number" class="sos-vol-percent" min="0" max="100" step="1" required
         value="{{ sos.playlistVolumePercent }}" aria-label="Playlist volume percent, everyone" {{#if sos.playlistVolumeLocked}}disabled{{/if}}>%</label>

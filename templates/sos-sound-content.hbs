@@ -218,7 +218,7 @@
 
 {{#if sos.pairedVolumes}}
 <div class="sos-classic-volumes">
-    <span class="sos-volume-audience"><i class="fa-solid fa-users" inert></i> Everyone</span>
+    <span class="sos-volume-audience" data-sos-volume-hint="{{ sos.playlistVolumeHint }}"><i class="fa-solid fa-users" inert></i> Everyone</span>
     {{> "modules/the-sound-of-silence/templates/sos-track-volume.hbs" }}
     {{> "modules/the-sound-of-silence/templates/sos-playlist-volume.hbs" }}
 </div>
@@ -231,7 +231,7 @@
 {{> "modules/the-sound-of-silence/templates/sos-track-volume.hbs" }}
 {{else}}
 <details class="sos-track-level">
-    <summary data-tooltip="{{ sos.volumeAudience.tooltip }}">
+    <summary>
         <i class="fa-solid fa-chevron-right" inert></i> Track Volume
     </summary>
     {{> "modules/the-sound-of-silence/templates/sos-track-volume.hbs" }}

@@ -6,7 +6,6 @@
  */
 import { Flags } from "../flag-service.js";
 import { MODULE_ID } from "../utils.js";
-import { Duck, GM_DUCK_KEY } from "./duck.js";
 import { Mixer } from "./mixer.js";
 
 const CHANNEL_SETTINGS = Object.freeze({
@@ -122,52 +121,32 @@ export function createVolumeApi() {
   };
 }
 
+const DUCK_DEFAULTS = Object.freeze({ level: 0.4, fadeMs: 500 });
+
 export function createDuckApi() {
-  const state = () => ({
-    active: Duck.isActive(),
-    level: Mixer.duck.level(),
-    holds: Mixer.duck.holds(),
-    settings: Duck.settings(),
-  });
+  const state = () => {
+    const holds = Mixer.duck.holds();
+    return { active: holds.length > 0, level: Mixer.duck.level(), holds, settings: DUCK_DEFAULTS };
+  };
 
   const requireKey = (key) => {
     if (typeof key !== "string" || !key.trim()) throw new TypeError("Expected a hold key string");
-    if (key === GM_DUCK_KEY) throw new Error(`The "${GM_DUCK_KEY}" hold belongs to the GM's Duck switch. Use duck.set() or duck.toggle().`);
   };
 
   return {
-    /** @returns {boolean} Whether the GM's Duck switch is on. */
-    isActive: () => Duck.isActive(),
-
-    /**
-     * Switch Duck for every client. GM only.
-     * @param {boolean} active
-     * @returns {Promise<boolean>} The state after the call.
-     */
-    async set(active) {
-      if (!Duck.canControl()) throw new Error("Only a GM can switch Duck");
-      return Duck.set(active === true);
-    },
-
-    /** @returns {Promise<boolean>} The state after the call. */
-    async toggle() {
-      if (!Duck.canControl()) throw new Error("Only a GM can switch Duck");
-      return Duck.toggle();
-    },
-
     /**
      * Duck the music on this client only, until the same key is released.
      * With several holds the lowest level applies. Call it on each client
      * that should duck, for example while that client plays a sound.
      * @param {string} key A name for this hold.
      * @param {object} [options]
-     * @param {number} [options.level] Slider position to hold at, 0-1. Default: the Duck level setting.
-     * @param {number} [options.fadeMs] Default: the Duck fade time setting.
+     * @param {number} [options.level] Slider position to hold at, 0-1. Default: 0.4.
+     * @param {number} [options.fadeMs] Default: 500 ms.
      * @returns {{active: boolean, level: number, holds: string[], settings: object}}
      */
     hold(key, { level, fadeMs } = {}) {
       requireKey(key);
-      const defaults = Duck.settings();
+      const defaults = DUCK_DEFAULTS;
       if (level !== undefined) requirePosition(level);
       Mixer.duck.hold(key, {
         level: toGain(level ?? defaults.level),
@@ -180,18 +159,18 @@ export function createDuckApi() {
      * Release a hold made with `hold()` on this client.
      * @param {string} key
      * @param {object} [options]
-     * @param {number} [options.fadeMs] Default: the Duck fade time setting.
+     * @param {number} [options.fadeMs] Default: 500 ms.
      * @returns {{active: boolean, level: number, holds: string[], settings: object}}
      */
     release(key, { fadeMs } = {}) {
       requireKey(key);
-      Mixer.duck.release(key, { fadeMs: Number.isFinite(fadeMs) ? Math.max(0, fadeMs) : Duck.settings().fadeMs });
+      Mixer.duck.release(key, { fadeMs: Number.isFinite(fadeMs) ? Math.max(0, fadeMs) : DUCK_DEFAULTS.fadeMs });
       return state();
     },
 
     /**
      * @returns {{active: boolean, level: number, holds: string[], settings: {level: number, fadeMs: number}}}
-     *   `active` is the GM's switch; `level` is the duck gain on this client; `settings.level` is a slider position.
+     *   active reports local holds, level is gain and settings.level is a slider position.
      */
     state,
   };

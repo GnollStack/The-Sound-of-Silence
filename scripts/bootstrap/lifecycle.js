@@ -40,7 +40,6 @@ import { registerShuffleHooks } from "../playlist/shuffle-hooks.js";
 import { registerVolumeMigrationHooks } from "../volume/volume-migration.js";
 import { registerPlaybackAuthorityHooks } from "../playback/authority-coordinator.js";
 import { Mixer, registerMixerHooks } from "../volume/mixer.js";
-import { bootstrapDuck, registerDuckKeybinding } from "../volume/duck.js";
 import { registerVolumeApiHooks } from "../volume/volume-api.js";
 
 export function registerLifecycleHooks() {
@@ -56,7 +55,6 @@ export function registerLifecycleHooks() {
     registerSettings({
       reconcileSoundscapeEngines: reconcileAllSoundscapeEngines,
     });
-    registerDuckKeybinding();
     // Client diagnostics travel over Foundry's authenticated User queries.
     API._registerUserQueries();
   });
@@ -72,7 +70,7 @@ export function registerLifecycleHooks() {
     if (module) {
       module.api = API;
     }
-    // The personal mix was removed in 14.17.0; drop what it saved on this client.
+    // The personal mix was removed in 14.16.1; drop what it saved on this client.
     for (const key of ["personalPlaylistVolumeEnabled", "personalPlaylistVolumes", "personalTrackVolumes", "personalMixModel"]) {
       try {
         globalThis.localStorage?.removeItem(`${MODULE_ID}.${key}`);
@@ -123,8 +121,6 @@ export function registerLifecycleHooks() {
     registerVolumeApiHooks();
     // Media that started before the play wrapper existed is routed now.
     Mixer.sweep("ready");
-    // A client that joins while the GM's Duck is on starts ducked.
-    bootstrapDuck();
     registerShuffleHooks();
     registerSoundscapePlaylistHooks();
     registerPlaybackAuthorityHooks();
