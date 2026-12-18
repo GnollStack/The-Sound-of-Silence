@@ -50,12 +50,16 @@
 <h2 id="preview">Preview</h2>
 </div>
 <div style="text-align: center;">
-<a href="https://raw.githubusercontent.com/GnollStack/bakshis-bazaar-archives/main/the-sound-of-silence/images/the-sound-of-silence-currently-playing.png"><img width="375" height="252" alt="Currently Playing transport controls" src="https://raw.githubusercontent.com/GnollStack/bakshis-bazaar-archives/main/the-sound-of-silence/images/the-sound-of-silence-currently-playing.png" style="max-width: 100%; height: auto;" decoding="async" /></a>
+<a href="https://raw.githubusercontent.com/GnollStack/bakshis-bazaar-archives/main/the-sound-of-silence/images/the-sound-of-silence-currently-playing.png"><img width="375" height="265" alt="GM controls with Lower Music and one Playlist Volume slider for everyone" src="https://raw.githubusercontent.com/GnollStack/bakshis-bazaar-archives/main/the-sound-of-silence/images/the-sound-of-silence-currently-playing.png" style="max-width: 100%; height: auto;" decoding="async" /></a>
 </div>
 <hr />
 <div style="text-align: center;">
 <h2 id="quick-start">Quick Start</h2>
 </div>
+<blockquote>
+<p><strong>Important:</strong> <strong>Upgrading from 14.16.0 or earlier?</strong> Back up your world first. Each normalized playlist converts automatically when idle. Its old level becomes Playlist Volume and tracks that followed it move to 100%. Check any tracks you raised manually above the old level. The new track slider stops at 100%, so those tracks can sound quieter. Tracks marked <strong>Ignore Playlist Volume</strong> keep their own level.</p>
+<p>If you disable the module later, Foundry plays the saved track levels without the playlist reduction. Turn those tracks down before disabling. Personal Audio Mix and its saved adjustments are removed. Use Foundry's Music, Environment and Interface sliders for your own listening levels.</p>
+</blockquote>
 <ol>
 <li>Install and enable <strong>The Sound of Silence</strong> in your world.</li>
 <li>Open the <strong>Playlists</strong> sidebar and expand any playlist.</li>
@@ -63,7 +67,7 @@
 <li>Right-click a playlist or sound and choose <strong>Configure</strong> to set up loops, fades, and Soundscape options.</li>
 </ol>
 <div style="text-align: center;">
-<a href="https://raw.githubusercontent.com/GnollStack/bakshis-bazaar-archives/main/the-sound-of-silence/images/the-sound-of-silence-playlist-config.png"><img width="397" height="751" alt="Playlist configuration settings" src="https://raw.githubusercontent.com/GnollStack/bakshis-bazaar-archives/main/the-sound-of-silence/images/the-sound-of-silence-playlist-config.png" style="max-width: 100%; height: auto;" loading="lazy" decoding="async" /></a>
+<a href="https://raw.githubusercontent.com/GnollStack/bakshis-bazaar-archives/main/the-sound-of-silence/images/the-sound-of-silence-playlist-config.png"><img width="397" height="500" alt="Playlist settings for fades, looping, crossfades and silence gaps" src="https://raw.githubusercontent.com/GnollStack/bakshis-bazaar-archives/main/the-sound-of-silence/images/the-sound-of-silence-playlist-config.png" style="max-width: 100%; height: auto;" loading="lazy" decoding="async" /></a>
 </div>
 <hr />
 <div style="text-align: center;">
@@ -98,7 +102,18 @@
 
 <h3 id="playlist-volume-and-duck">Playlist Volume and Duck</h3>
 <p>Every playlist has a <strong>Playlist Volume</strong> slider. It turns the whole playlist up or down for everyone and leaves each track's own volume as you set it, so a loud playlist and a quiet one can sit at the same level without retouching every track.</p>
-<p>Press <strong>Duck</strong> in the Currently Playing header, or a key you choose, to lower the music for everyone while you narrate. Press it again and the music comes back.</p>
+<p>Use <strong>Music</strong>, <strong>Environment</strong> and <strong>Interface</strong> for your own listening levels. To balance the scene for everyone, the GM can drag <strong>Playlist Volume</strong> or enter a percentage. Tracks marked <strong>Independent</strong> ignore this slider.</p>
+<p>Choose <strong>Track Volume Display</strong> in the module settings on each device. <strong>Hidden</strong> is the default for GMs and assistants. <strong>Collapsible</strong> gives players a small row they can expand. <strong>Always Visible (Classic)</strong> puts Track and Playlist side by side when both are available. Changing the layout leaves the sound unchanged. Owners can still edit a recording in its configuration sheet.</p>
+<div style="text-align: center;">
+<a href="https://raw.githubusercontent.com/GnollStack/bakshis-bazaar-archives/main/the-sound-of-silence/images/the-sound-of-silence-player.png"><img width="300" height="144" alt="A player can expand Track Volume below the progress bar" src="https://raw.githubusercontent.com/GnollStack/bakshis-bazaar-archives/main/the-sound-of-silence/images/the-sound-of-silence-player.png" style="max-width: 100%; height: auto;" loading="lazy" decoding="async" /></a>
+<p><em>Player view with Track Volume collapsed.</em></p>
+</div>
+<div style="text-align: center;">
+<a href="https://raw.githubusercontent.com/GnollStack/bakshis-bazaar-archives/main/the-sound-of-silence/images/the-sound-of-silence-classic.png"><img width="375" height="289" alt="The classic GM layout with Track and Playlist volume side by side" src="https://raw.githubusercontent.com/GnollStack/bakshis-bazaar-archives/main/the-sound-of-silence/images/the-sound-of-silence-classic.png" style="max-width: 100%; height: auto;" loading="lazy" decoding="async" /></a>
+<p><em>GM view with Always Visible (Classic) selected.</em></p>
+</div>
+<p>When you adjust <strong>Track Volume</strong>, check the label. <strong>Everyone</strong> means the change is saved for that track. The reset arrow returns it to the starting level for new tracks. <strong>Only you</strong> means the adjustment is temporary and ends when you reload or the GM updates that track's volume.</p>
+<p>Choose <strong>Lower Music</strong> in Currently Playing while you narrate. <strong>Restore Music</strong> brings the music back, even between tracks. You can also assign the <strong>Duck Music</strong> key in Configure Controls.</p>
 <hr />
 
 <h3 id="more-details">More Details</h3>
@@ -153,9 +168,10 @@
 <ul>
 <li>See the playlist name and current track together.</li>
 <li>Control repeat, silence, crossfade, loops, playback mode, previous/next, pause/resume, and Stop.</li>
-<li>Adjust track and playlist volume with separate sliders. Each shows its level as a percent.</li>
-<li>See who hears a slider: <strong>Everyone</strong> above the GM's sliders, <strong>Only you</strong> above a player's.</li>
-<li>Press <strong>Duck</strong> in the header to lower the music for everyone, and again to bring it back.</li>
+<li>Adjust <strong>Playlist Volume</strong> for the table. Use <strong>Track Volume Display</strong> to show or hide individual track adjustments.</li>
+<li>Players see shared tracks in <strong>Currently Playing</strong>. Their directory keeps the playlists they own. Playback buttons appear only for users who have permission to use them.</li>
+<li>Drag a slider or type a percentage and press Enter. Check <strong>Everyone</strong> or <strong>Only you</strong> to see who hears the change.</li>
+<li>Use <strong>Lower Music</strong> and <strong>Restore Music</strong> in the header while narrating.</li>
 <li>See fade-in and fade-out sections marked in gray on the progress bar.</li>
 <li>Keep loop controls available between sections and after <strong>Break</strong>.</li>
 <li>Expand Soundscape groups, see how many sounds are playing, or stop a whole group.</li>
@@ -318,10 +334,10 @@ Segment 4  04:45–06:00   Victory    loop 1×, play through
 <details>
 <summary><strong>Playlist Enchantment</strong></summary>
 <p><strong>Module ID:</strong> <code>playlistenchantment</code> · Can be used alongside SoS, with some overlap.</p>
-<p><strong>SoS takes over:</strong> the Currently Playing panel, volume normalization, fades, playlist looping, and the controls to play, stop, or skip all playlists.</p>
+<p><strong>SoS takes over:</strong> the Currently Playing panel, fades, playlist looping, and the controls to play, stop, or skip all playlists.</p>
 <p><strong>Features you can keep:</strong> dragging files in to upload audio, prehear previews, hotbar macros, and the hotbar hover popup.</p>
 <blockquote>
-<p><strong>Warning:</strong> Turn off Enchantment's <code>alwaysFade</code> setting to avoid conflicting fades. SoS includes a guard for it, but disabling it is the simplest way to avoid overlap.</p>
+<p><strong>Warning:</strong> Use one module at a time for volume processing. Enchantment's optional normalization and ducking have not been tested alongside Playlist Volume and Lower Music. Turn off Enchantment's <code>alwaysFade</code> setting to avoid conflicting fades. SoS includes a guard for it, but disabling it is the simplest way to avoid overlap.</p>
 </blockquote>
 </details>
 <details>
@@ -421,15 +437,15 @@ if (!playlist) return ui.notifications.warn(&quot;Playlist not found.&quot;);
 
 await api.volume.setPlaylist(playlist, 0.6);
 </code></pre>
-<p><strong>Turn Soundscape mode on or off.</strong> Change <code>&quot;Rainy Forest&quot;</code> to your playlist's name.</p>
+<p><strong>Turn silence gaps on or off.</strong> Change <code>&quot;Rainy Forest&quot;</code> to your playlist's name.</p>
 <pre><code class="language-javascript">const api = game.modules.get(&quot;the-sound-of-silence&quot;).api;
 const playlist = game.playlists.getName(&quot;Rainy Forest&quot;);
 if (!playlist) return ui.notifications.warn(&quot;Playlist not found.&quot;);
 
 const mode = api.getPlaybackMode(playlist);
-mode.soundscape
-  ? await api.disableFeature(playlist, &quot;soundscape&quot;)
-  : await api.enableFeature(playlist, &quot;soundscape&quot;);
+mode.silence
+  ? await api.disableFeature(playlist, &quot;silence&quot;)
+  : await api.enableFeature(playlist, &quot;silence&quot;);
 </code></pre>
 <hr />
 <div style="text-align: center;">
