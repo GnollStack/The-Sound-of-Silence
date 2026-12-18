@@ -67,6 +67,7 @@ body.theme-light .currently-playing .playlist-sounds.plain {
     rgba(0, 0, 0, 0.04),
     rgba(0, 0, 0, 0.02)
   );
+  scrollbar-color: #80512855 transparent;
 }
 
 /* Currently-playing track card */
@@ -78,13 +79,24 @@ body.theme-light .sos-now-playing {
   );
 }
 
-/* Timer and track header — darker for light backgrounds */
-body.theme-light .sos-transport-row .sound-timer {
-  color: #555;
+/* Foundry keeps the global header dark even on a light playlist card. */
+body.theme-light .playlists-sidebar .global-control > .playlist-header :is(.sos-duck-toggle, .pin, .sos-volume-audience) {
+  color: var(--color-light-2);
 }
-body.theme-light .sos-track-header i,
-body.theme-light .sos-track-header label {
-  color: #666;
+
+body.theme-light .playlists-sidebar .global-control > .playlist-header .sos-duck-toggle.active {
+  color: #ffbc68;
+}
+
+body.theme-light .currently-playing .sos-progress-card .sos-playlist-header .sound-timer,
+body.theme-light .currently-playing .sos-progress-card .sos-track-block .sos-track-header :is(i, label) {
+  color: #403935;
+}
+
+body.theme-light .currently-playing :is(.sos-volume-col, .sos-track-level, .sos-track-header, .sos-bed-track-header) {
+  --sos-checkbox-accent: #713907;
+  --sos-text-secondary: #393431;
+  --sos-text-label: #403935;
 }
 
 /* Procedural one-shot readout in light theme */

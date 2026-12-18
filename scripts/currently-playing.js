@@ -774,7 +774,15 @@ function _getCurrentlyPlayingSections(root = ui.playlists?.element ?? document) 
     const element = root?.element ?? root;
     if (!element?.querySelectorAll) return [];
     if (element.matches?.(".currently-playing")) return [element];
-    return Array.from(element.querySelectorAll(".currently-playing"));
+    const sections = Array.from(element.querySelectorAll(".currently-playing"));
+    // Foundry runs its timestamp interval only on the main directory. Include
+    // its live popout in that same pass without holding it after it closes.
+    const popout = root?.popout;
+    if (popout?.rendered) {
+        const panel = popout.element?.querySelector(".currently-playing");
+        if (panel && !sections.includes(panel)) sections.push(panel);
+    }
+    return sections;
 }
 
 function _soundscapeStateCanUpdateInPlace(context) {
