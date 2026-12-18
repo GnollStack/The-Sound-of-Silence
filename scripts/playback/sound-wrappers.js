@@ -4,9 +4,13 @@
  */
 import {
   cancelActiveFade,
+  declickStop,
+  fadeOutAndStop,
+  isStopFade,
   releaseFadeInReservation,
   reserveFadeIn,
   scheduleEndOfTrackFade,
+  STOP_FADE_PURPOSE,
 } from "../audio-fader.js";
 import { cancelCrossfade, scheduleCrossfade } from "../cross-fade.js";
 import { applyFadeIn } from "../fade-in.js";
@@ -204,9 +208,56 @@ function _prepareStopSync(ps) {
   debug(`[Sync] Cancelling internal loop for stopped "${ps.name}".`);
   cancelLoopWithin(ps, { quiet: true, preservePlayback: false, allowFadeOut: true });
 
-  // Release this media's fade ownership so native sync stops it with
-  // Foundry's own fade instead of the fade guard leaving it running.
+  // Release this media's fade ownership so the stop below can fade it
+  // instead of the fade guard leaving it running.
   if (ps.sound && !State.isPlaylistStopping(ps.parent)) cancelActiveFade(ps.sound);
+  return true;
+}
+
+/**
+ * A Play that reaches a track during its own Stop fade restarts the track, as
+ * it does in Foundry: the fade gives up the media, which stops behind a short
+ * fade, and native sync then starts it again.
+ * @param {PlaylistSound} ps
+ * @returns {boolean} True when the Stop fade was ended and sync may proceed.
+ */
+function _endStopFadeForReplay(ps) {
+  if (ps?.playing !== true || !ps.sound?.playing || !isStopFade(ps.sound)) return false;
+  debug(`[Sync] Play reached "${ps.name}" during its Stop fade; restarting the track.`);
+  cancelActiveFade(ps.sound);
+  declickStop(ps.sound, "replay during stop fade");
+  return true;
+}
+
+/**
+ * Conclude playback of a stopped or paused document on this client. Native
+ * sync would fade a stop with a straight ramp and cut a pause; here a stop
+ * uses the configured fade-out curve on every client, and a pause is cut
+ * behind a short fade.
+ * @param {PlaylistSound} ps
+ * @returns {boolean} True when this handled the media and native sync is skipped.
+ */
+function _concludePlayback(ps) {
+  if (ps?.playing !== false) return false;
+  const media = ps.sound;
+  if (!media?.playing || !media.gain) return false;
+  if (Flags.getSoundFlag(ps, "isSilenceGap")) return false;
+
+  const pausedTime = Number(ps.pausedTime);
+  const isPause = ps.pausedTime !== null && ps.pausedTime !== undefined && Number.isFinite(pausedTime);
+  if (isPause) {
+    if (!(pausedTime > 0)) return false;
+    declickStop(media, "pause");
+    return true;
+  }
+
+  // Another Stop path (Stop All, its replication) already fades this media.
+  if (isStopFade(media)) return true;
+  const fadeMs = Number(ps.fadeDuration ?? ps.parent?.fade) || 0;
+  if (fadeMs <= 0) return false;
+  fadeOutAndStop(media, fadeMs, { purpose: STOP_FADE_PURPOSE }).catch((err) => {
+    debug(`[Sync] Stop fade failed for "${ps.name}":`, err?.message ?? err);
+  });
   return true;
 }
 
@@ -515,10 +566,11 @@ export function registerSoundPlaybackWrappers() {
         debug(`[Sync Guard] Blocked sync() for "${this.name}" - SoS crossfade owns playback`);
         return;
       }
-      if (this.sound && State.isSoundFading(this.sound)) {
+      if (this.sound && State.isSoundFading(this.sound) && !_endStopFadeForReplay(this)) {
         debug(`[Sync Guard] Blocked sync() for "${this.name}" - SoS fade curve active`);
         return;
       }
+      if (_concludePlayback(this)) return;
       const wasPlayingBeforeSync = this.sound?.playing === true;
       const result = wrapped();
       // Native sync ramps live media to the document volume, which is the

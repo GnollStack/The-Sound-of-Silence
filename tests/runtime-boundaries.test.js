@@ -238,6 +238,34 @@ test("replicated Stop does not schedule a fade after native document sync stops 
   }
 });
 
+test("replicated Stop leaves media alone that a Stop fade already owns", async () => {
+  const originalListeners = new Map([...hookListeners].map(([name, callbacks]) => [name, [...callbacks]]));
+  const previousUser = game.user;
+  const media = {playing:true, get gain() { assert.fail("a running Stop fade must not be restarted"); }, stop() { assert.fail("the running fade stops the media"); }};
+  const sounds = [{id:"fading-track", name:"Fading", sound:media, getFlag() {}}];
+  sounds.get = id => sounds.find(sound => sound.id === id);
+  const playlist = {
+    id:"replicated-stop-fade-owned", name:"Replicated stop fade owned", sounds,
+    getFlag(_scope,key) { return key === "stopTransition" ? {soundIds:["fading-track"],fadeMs:4000,seq:1,gmId:"other-gm"} : undefined; },
+  };
+  try {
+    game.user = {id:"fading-player",isGM:false};
+    hookListeners.clear();
+    registerTransitionReplicationHooks();
+    const token = State.startFade(media, {type:"fade-out", duration:4000, targetVol:0, purpose:"stop"});
+    for (const callback of hookListeners.get("updatePlaylist")) {
+      await callback(playlist, {"flags.the-sound-of-silence.stopTransition":{}});
+    }
+    assert.equal(State.isCurrentFadeToken(media, token), true, "the fade sync() started keeps its ownership");
+  } finally {
+    State.clearStoppingFlag(playlist);
+    State.clearFadingSound(media);
+    hookListeners.clear();
+    for (const [name,callbacks] of originalListeners) hookListeners.set(name,callbacks);
+    game.user = previousUser;
+  }
+});
+
 test("sound form preserves explicit procedural defaults and inherited fields stay absent", () => {
   const previousWrapper = globalThis.libWrapper;
   const wrappers = new Map();

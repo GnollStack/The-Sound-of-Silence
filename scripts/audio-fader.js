@@ -26,6 +26,48 @@ export function isFadeTokenStale(token, now = Date.now()) {
   return now - startedAt > duration + STALE_FADE_TOKEN_GRACE_MS;
 }
 
+/**
+ * Length of the short fade that precedes a cut which would otherwise land on
+ * a live waveform (Pause, closing a preview, restarting during a Stop fade).
+ */
+export const DECLICK_FADE_MS = 50;
+
+/** Fade token purpose of a fade that ends by stopping its media. */
+export const STOP_FADE_PURPOSE = "stop";
+
+/**
+ * Whether a Stop already owns this media: its fade will end in a stop, so no
+ * other Stop path has to fade or stop it again.
+ * @param {Sound} sound
+ * @returns {boolean}
+ */
+export function isStopFade(sound) {
+  return State.getFadeToken(sound)?.purpose === STOP_FADE_PURPOSE;
+}
+
+/**
+ * Stop live media behind a short native fade instead of cutting it. The fade
+ * and the stop are one Foundry operation, so nothing is scheduled on media
+ * that has already stopped.
+ * @param {Sound} sound
+ * @param {string} [context]
+ * @returns {Promise<boolean>} False when the media was not playing.
+ */
+export function declickStop(sound, context = "declick") {
+  if (!sound?.playing) return Promise.resolve(false);
+  try {
+    return Promise.resolve(sound.stop({ fade: DECLICK_FADE_MS, volume: 0 }))
+      .then(() => true)
+      .catch((err) => {
+        debug(`[AF] Declick stop failed (${context}).`, err?.message ?? err);
+        return false;
+      });
+  } catch (err) {
+    debug(`[AF] Declick stop failed (${context}).`, err?.message ?? err);
+    return Promise.resolve(false);
+  }
+}
+
 const MIN_CURVE_RESOLUTION = 64;
 const MAX_CURVE_RESOLUTION = 256;
 const SAMPLES_PER_SECOND = 64; // Target samples per second of fade duration
@@ -453,6 +495,8 @@ export function releaseFadeInReservation(sound, token) {
  * @param {number} [options.startVol] Explicit starting volume for the curve.
  * @param {object} [options.replaceToken] Provisional token this fade must own
  *   and atomically replace.
+ * @param {string} [options.purpose] Recorded on the token; `STOP_FADE_PURPOSE`
+ *   marks a fade that ends by stopping the media.
  * @returns {object|null} The fade ownership token, if a curve was scheduled.
  */
 export function advancedFade(sound, {
@@ -460,6 +504,7 @@ export function advancedFade(sound, {
   duration,
   startVol: requestedStartVol,
   replaceToken = null,
+  purpose = null,
 } = {}) {
   if (replaceToken && !State.isCurrentFadeToken(sound, replaceToken)) return null;
   ensureAudioContext();
@@ -512,6 +557,7 @@ export function advancedFade(sound, {
     duration,
     targetVol,
     curveType,
+    ...(purpose ? { purpose } : {}),
   };
   const token = replaceToken
     ? State.replaceFade(sound, replaceToken, fadeMetadata)
@@ -541,15 +587,18 @@ export function advancedFade(sound, {
  * Fades a sound to 0 using the configured fade-out curve, then stops it.
  * @param {Sound} sound
  * @param {number} ms Fade duration in milliseconds (default 500ms).
+ * @param {object} [options]
+ * @param {string} [options.purpose] Token purpose; a Stop passes
+ *   `STOP_FADE_PURPOSE` so the other Stop paths leave the media to this fade.
  * @returns {Promise<void>}
  */
-export async function fadeOutAndStop(sound, ms = 500) {
-  // Native document sync can stop the media before playlist cleanup reaches
-  // this helper. Its gain node survives for replay; adding a curve after stop
-  // can crash Electron's audio thread when that node is reused.
+export async function fadeOutAndStop(sound, ms = 500, { purpose = null } = {}) {
+  // Media that is already stopping or stopped keeps its gain node for replay;
+  // adding a curve after stop can crash Electron's audio thread when that node
+  // is reused.
   if (!sound?.playing) return;
 
-  const token = advancedFade(sound, { targetVol: 0, duration: ms });
+  const token = advancedFade(sound, { targetVol: 0, duration: ms, purpose });
 
   try {
     await AudioTimeout.wait(ms, audioTimerOptions(sound));

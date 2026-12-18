@@ -10,6 +10,8 @@ import {
   advancedFade,
   cancelActiveFade,
   equalPowerCrossfade,
+  isStopFade,
+  STOP_FADE_PURPOSE,
 } from "../audio-fader.js";
 import { Flags } from "../flag-service.js";
 import { cancelLoopWithin } from "../internal-loop.js";
@@ -120,6 +122,9 @@ export function registerTransitionReplicationHooks() {
       // The stopped document may have reached native sync before this flag.
       // Leave an inactive gain node untouched, just as local Stop does.
       if (!media?.playing) continue;
+      // The stopped document normally arrives first, and sync() has started
+      // the fade that ends in the stop. Restarting it here would stretch it.
+      if (dur > 0 && isStopFade(media)) continue;
 
       try {
         cancelActiveFade(media);
@@ -128,7 +133,7 @@ export function registerTransitionReplicationHooks() {
         debug(
           `[Stop-Client] Fading out "${ps.name}" over ${dur}ms (replicated).`
         );
-        const token = advancedFade(media, { targetVol: 0, duration: dur });
+        const token = advancedFade(media, { targetVol: 0, duration: dur, purpose: STOP_FADE_PURPOSE });
         AudioTimeout.wait(dur + 10, audioTimerOptions(media)).then(() => {
           if (token && !State.isCurrentFadeToken(media, token)) return;
           try {

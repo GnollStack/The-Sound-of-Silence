@@ -4,6 +4,8 @@
  */
 import {
   fadeOutAndStop,
+  isStopFade,
+  STOP_FADE_PURPOSE,
 } from "../audio-fader.js";
 import { AdvancedShuffle } from "../advanced-shuffle.js";
 import { shouldUseNativeTrackCompletion } from "../core-helpers.js";
@@ -380,7 +382,13 @@ export function registerPlaylistCommandWrappers() {
         }
 
         if (fadeDuration > 0) {
-          fadeOutAndStop(sound.sound, fadeDuration);
+          // The stopped update above already started this fade through
+          // sync() for a track whose document was playing. What is left is
+          // media without a playing document, such as the outgoing side of a
+          // crossfade.
+          if (!isStopFade(sound.sound)) {
+            fadeOutAndStop(sound.sound, fadeDuration, { purpose: STOP_FADE_PURPOSE });
+          }
         } else {
           safeStop(sound.sound, "playlist stopAll");
         }

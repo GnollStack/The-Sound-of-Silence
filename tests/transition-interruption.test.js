@@ -11,7 +11,13 @@ const {
   settleCrossfadeSession,
 } = await import("../scripts/playback/transition-session.js");
 const { setRangePickerValueSilently } = await import("../scripts/volume/volume-controls.js");
-const { isFadeTokenStale, STALE_FADE_TOKEN_GRACE_MS } = await import("../scripts/audio-fader.js");
+const {
+  DECLICK_FADE_MS,
+  isFadeTokenStale,
+  isStopFade,
+  STALE_FADE_TOKEN_GRACE_MS,
+  STOP_FADE_PURPOSE,
+} = await import("../scripts/audio-fader.js");
 const { Flags } = await import("../scripts/flag-service.js");
 const { LoopingSound } = await import("../scripts/looping-sound.js");
 const { executeSegmentSkip } = await import("../scripts/internal-loop.js");
@@ -515,6 +521,131 @@ test("a document stop cancels its internal loop and releases the media's fade ow
     State.clearActiveLooper(document);
     State.clearFadingSound(media);
     globalThis.libWrapper = previousLibWrapper;
+  }
+});
+
+function registerSyncWrapper() {
+  const registrations = new Map();
+  const previousLibWrapper = globalThis.libWrapper;
+  globalThis.libWrapper = {
+    register(_module, target, callback) { registrations.set(target, callback); },
+  };
+  try {
+    registerSoundPlaybackWrappers();
+  } finally {
+    globalThis.libWrapper = previousLibWrapper;
+  }
+  return registrations.get("PlaylistSound.prototype.sync");
+}
+
+test("a stopped document fades its live media with the configured curve, not Foundry's ramp", async () => {
+  const sync = registerSyncWrapper();
+  const previousWait = foundry.audio.AudioTimeout.wait;
+  const waits = new Map();
+  const playlist = makePlaylist("stop-curve-playlist");
+  playlist.fade = 1000;
+  const media = makeMedia("stop-curve-media", { playing: true, gain: 0.4 });
+  const curves = [];
+  media.gain.setValueCurveAtTime = (curve, _start, duration) => { curves.push({ curve, duration }); };
+  const document = makeDocument("stopped", playlist, { playing: false, sound: media });
+
+  try {
+    foundry.audio.AudioTimeout.wait = (ms) => new Promise((resolve) => waits.set(ms, resolve));
+    let nativeCalls = 0;
+    sync.call(document, () => { nativeCalls += 1; });
+
+    assert.equal(nativeCalls, 0, "Foundry's straight ramp is not used");
+    assert.equal(curves.length, 1, "one fade-out curve is scheduled");
+    assert.equal(curves[0].duration, 1, "over the playlist's fade duration");
+    assert.equal(curves[0].curve.at(-1), 0);
+    assert.equal(State.getFadeToken(media)?.purpose, STOP_FADE_PURPOSE);
+    assert.equal(media.stopCalls, 0, "the media keeps playing while it fades");
+
+    // A second stop for the same media (Stop All's own loop, its replication)
+    // leaves the running fade alone.
+    sync.call(document, () => { nativeCalls += 1; });
+    assert.equal(curves.length, 1);
+    assert.equal(nativeCalls, 0);
+
+    // The fade's own timer ends first; the token's release timer is 50 ms longer.
+    waits.get(1000)();
+    await flush();
+    assert.equal(media.stopCalls, 1, "the fade ends in exactly one stop");
+    assert.equal(State.isSoundFading(media), false);
+  } finally {
+    for (const resolve of waits.values()) resolve();
+    State.clearFadingSound(media);
+    foundry.audio.AudioTimeout.wait = previousWait;
+  }
+});
+
+test("a stop without a fade, of a silence gap or of stopped media is left to native sync", () => {
+  const sync = registerSyncWrapper();
+  const cases = [
+    { name: "no fade", fade: 0, playing: true, flags: {} },
+    { name: "silence gap", fade: 1000, playing: true, flags: { isSilenceGap: true } },
+    { name: "stopped media", fade: 1000, playing: false, flags: {} },
+  ];
+  for (const entry of cases) {
+    const playlist = makePlaylist(`native-stop-${entry.name}`);
+    playlist.fade = entry.fade;
+    const media = makeMedia(`native-stop-media-${entry.name}`, { playing: entry.playing });
+    const document = makeDocument("stopped", playlist, { playing: false, sound: media, flags: entry.flags });
+    let nativeCalls = 0;
+    sync.call(document, () => { nativeCalls += 1; });
+    assert.equal(nativeCalls, 1, entry.name);
+    assert.equal(State.isSoundFading(media), false, entry.name);
+  }
+});
+
+test("a paused document stops its media behind a short fade instead of a cut", () => {
+  const sync = registerSyncWrapper();
+  const playlist = makePlaylist("pause-declick-playlist");
+  playlist.fade = 4000;
+  const media = makeMedia("pause-declick-media", { playing: true });
+  const stops = [];
+  media.stop = function (options) { stops.push(options); this.playing = false; };
+  const document = makeDocument("paused", playlist, { playing: false, sound: media });
+  document.pausedTime = 12.5;
+
+  let nativeCalls = 0;
+  sync.call(document, () => { nativeCalls += 1; });
+
+  assert.deepEqual(stops, [{ fade: DECLICK_FADE_MS, volume: 0 }]);
+  assert.equal(nativeCalls, 0, "native sync would cut the media with no fade");
+  assert.equal(State.isSoundFading(media), false, "a pause holds no fade ownership");
+});
+
+test("Play during a track's own Stop fade ends the fade and lets the track restart", async () => {
+  const sync = registerSyncWrapper();
+  const playlist = makePlaylist("replay-during-stop-playlist");
+  playlist.fade = 4000;
+  const media = makeMedia("replay-during-stop-media", { playing: true, gain: 0.2 });
+  const stops = [];
+  media.stop = function (options) { stops.push(options); this.playing = false; };
+  const document = makeDocument("replayed", playlist, { playing: true, sound: media });
+
+  try {
+    State.startFade(media, { type: "fade-out", duration: 4000, targetVol: 0, purpose: STOP_FADE_PURPOSE });
+    assert.equal(isStopFade(media), true);
+
+    let nativeCalls = 0;
+    sync.call(document, () => { nativeCalls += 1; });
+    await flush();
+
+    assert.equal(isStopFade(media), false, "the Stop fade gives the media up");
+    assert.deepEqual(stops, [{ fade: DECLICK_FADE_MS, volume: 0 }], "the old playback ends behind a short fade");
+    assert.equal(nativeCalls, 1, "native sync starts the track again");
+
+    // Any other fade still owns its media against a playing update.
+    const other = makeMedia("fading-in-media", { playing: true });
+    const otherDocument = makeDocument("fading-in", playlist, { playing: true, sound: other });
+    State.startFade(other, { type: "fade-in", duration: 4000, targetVol: 0.5 });
+    sync.call(otherDocument, () => { nativeCalls += 1; });
+    assert.equal(nativeCalls, 1, "a fade-in still blocks sync");
+    State.clearFadingSound(other);
+  } finally {
+    State.clearFadingSound(media);
   }
 });
 
