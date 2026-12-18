@@ -1,7 +1,6 @@
 // playlist-ui.js
 
 import { MODULE_ID } from "./utils.js";
-import { LOOP_KEY } from "./sound-config.js";
 import { Flags } from "./flag-service.js";
 import { findSoundById, ensureCacheReady } from "./sound-cache.js";
 
@@ -21,16 +20,8 @@ export function registerPlaylistUiHooks() {
     ensureCacheReady();
 
     // --- PRE-CACHE: Build all data structures BEFORE touching DOM ---
-    const allSounds = new Map();
-    const playlistData = new Map(); // pid -> { playlist, $element, mode }
-    const soundData = new Map();    // sid -> { sound, $element, config }
-
-    // Gather all sounds in one pass
-    for (const p of game.playlists) {
-        for (const s of p.sounds) {
-            allSounds.set(s.id, s);
-        }
-    }
+    const playlistData = new Map();
+    const soundData = [];
 
     // Cache all DOM elements and their data in one query each
     $html.find("li.directory-item.playlist").each((_i, li) => {
@@ -49,10 +40,11 @@ export function registerPlaylistUiHooks() {
     $html.find("li.sound").each((_i, li) => {
         const $li = $(li);
         const sid = $li.data("soundId") ?? $li.data("documentId");
-        const sound = allSounds.get(sid);
+        const pid = $li.data("playlistId") ?? $li.closest("li.directory-item.playlist").data("entryId");
+        const sound = game.playlists.get(pid)?.sounds.get(sid);
         if (!sound) return;
 
-        soundData.set(sid, {
+        soundData.push({
             sound,
             $element: $li,
             config: Flags.getLoopConfig(sound)
@@ -62,6 +54,14 @@ export function registerPlaylistUiHooks() {
     // --- Add Silence/Crossfade Toggles to each Playlist Header ---
     for (const [pid, data] of playlistData) {
         const { playlist, $element: $li, mode } = data;
+
+        // Hide only native actions for this entry. Keep the expand target and
+        // controls contributed by other modules, even on a read-only playlist.
+        $li.toggleClass("sos-readonly-playlist", !playlist.isOwner);
+        if (!playlist.isOwner) {
+            $li.find(".playlist-controls > button.sos-toggle, .playlist-controls > button.xfade-toggle").remove();
+            continue;
+        }
 
         // Use pre-cached data instead of calling Flags again
         const loopPlaylist = mode.loopPlaylist; // Already in 'mode'
@@ -84,11 +84,9 @@ export function registerPlaylistUiHooks() {
             crossfade: xfadeOn,
             disableStandardToggles,
         } = uiState;
-        const owner = playlist.isOwner;
 
         const makeBtn = ({ cls, tip, icon, disabled = false }) => `
-      <button type="button" class="inline-control sound-control ${cls} ${!owner ? "disabled" : ""
-            } ${disabled ? "disabled" : ""}"
+      <button type="button" class="inline-control sound-control ${cls} ${disabled ? "disabled" : ""}"
               data-playlist-id="${pid}" data-tooltip="${tip}">
         <i class="fa-solid ${icon}"></i>
       </button>`;
@@ -184,7 +182,7 @@ export function registerPlaylistUiHooks() {
             const $btn = $(ev.currentTarget);
             const $li = $btn.closest("li.directory-item.playlist");
             const pl = game.playlists.get($btn.data("playlistId"));
-            if (!pl) return;
+            if (!pl?.isOwner) return;
             const newSilence = !pl.getFlag(MODULE_ID, "silenceEnabled");
             await updateFlags(pl, { silenceEnabled: newSilence, crossfade: false, soundscapeMode: false });
             refreshClasses($li, getPlaylistUiState(pl));
@@ -198,14 +196,14 @@ export function registerPlaylistUiHooks() {
             const $btn = $(ev.currentTarget);
             const $li = $btn.closest("li.directory-item.playlist");
             const pl = game.playlists.get($btn.data("playlistId"));
-            if (!pl) return;
+            if (!pl?.isOwner) return;
             const newXfade = !pl.getFlag(MODULE_ID, "crossfade");
             await updateFlags(pl, { silenceEnabled: false, crossfade: newXfade, soundscapeMode: false });
             refreshClasses($li, getPlaylistUiState(pl));
         });
 
     // --- Add Per-Track Loop Icons/Buttons ---
-    for (const [sid, data] of soundData) {
+    for (const data of soundData) {
         const { sound, $element: $soundLi, config: cfg } = data;
 
         const inNowPlaying = !!$soundLi.closest(".currently-playing").length;
@@ -219,7 +217,12 @@ export function registerPlaylistUiHooks() {
                 .attr("disabled", "disabled");
             continue;
         }
-        const owner = sound.isOwner;
+        const sid = sound.id;
+        if (!inNowPlaying) $soundLi.toggleClass("sos-readonly-sound", !sound.isOwner);
+        if (!sound.isOwner) {
+            $soundLi.find(".sos-loop-toggle, .sos-loop-skip").remove();
+            continue;
+        }
         const $controls = $soundLi.find("div.sound-controls.flexrow").first();
         if (!$controls.length) continue;
 
@@ -264,7 +267,7 @@ export function registerPlaylistUiHooks() {
             if ($nativeRepeat.length) $nativeRepeat.before($toggleBtn);
             else $controls.append($toggleBtn);
         }
-        $toggleBtn.toggleClass("active", !!cfg.active).toggleClass("disabled", !owner);
+        $toggleBtn.toggleClass("active", !!cfg.active);
 
         // Add or remove the "break loop" button based on the current state.
         const shouldHaveSkipBtn = inNowPlaying && cfg.active && game.user.isGM;
@@ -289,7 +292,7 @@ export function registerPlaylistUiHooks() {
             const sid = $btn.data("soundId");
             const sound = findSoundById(sid, $btn);
 
-            if (!sound) return;
+            if (!sound?.isOwner) return;
 
             const currentActiveState = Flags.getLoopConfig(sound).active;
             await sound.setFlag(
@@ -305,7 +308,7 @@ export function registerPlaylistUiHooks() {
             const $btn = $(ev.currentTarget);
             const sid = $btn.data("soundId");
             const sound = findSoundById(sid, $btn);
-            if (!sound) return;
+            if (!sound || !game.user.isGM) return;
 
             // Use the new synchronized breakLoopWithin function
             $btn.addClass("disabled");

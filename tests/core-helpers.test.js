@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import {
   createDeterministicRandom,
+  filterPlaylistDirectory,
   formatTimeValue,
   getPublicApiKeys,
   normalizeNonNegativeNumber,
@@ -137,4 +138,34 @@ test("getPublicApiKeys includes prototype methods and own fields", () => {
   }
 
   assert.deepEqual(getPublicApiKeys(new ExampleApi()), ["ID", "inspectAll"]);
+});
+
+test("listener directory omits the playing copy and the stopped empty header", () => {
+  const playingSound = { id: "music", playing: true };
+  const owned = { id: "owned", isOwner: true, sounds: [] };
+  for (const sounds of [[playingSound], []]) {
+    const shared = { id: "shared", isOwner: false, sounds };
+    const tree = { entries: [shared, owned], children: [] };
+    const filtered = filterPlaylistDirectory(tree);
+    assert.deepEqual(filtered.entries, [owned]);
+    assert.deepEqual(tree.entries, [shared, owned]);
+    assert.equal(shared.sounds, sounds);
+    assert.equal(filterPlaylistDirectory(filtered), filtered);
+  }
+});
+
+test("listener directory prunes newly empty folders and preserves owned branches", () => {
+  const owned = { id: "mine", isOwner: true };
+  const shared = { id: "theirs", isOwner: false };
+  const empty = { entries: [], children: [] };
+  const leaf = { entries: [shared], children: [] };
+  const branch = { entries: [], children: [leaf] };
+  const mixed = { entries: [shared, owned], children: [branch] };
+  const custom = { entries: [{ id: "custom" }], children: [] };
+  const tree = { entries: [], children: [branch, mixed, empty, custom] };
+  const filtered = filterPlaylistDirectory(tree);
+  assert.deepEqual(filtered.children, [{ entries: [owned], children: [] }, empty, custom]);
+  assert.equal(filtered.children[0].entries[0], owned);
+  assert.equal(filtered.children[2], custom);
+  assert.equal(mixed.children.length, 1);
 });

@@ -11,9 +11,9 @@ import { PlaybackClock } from "./playback-clock.js";
 import { State } from "./state-manager.js";
 import { findSoundById } from "./sound-cache.js";
 import { Mixer } from "./volume/mixer.js";
-import { Duck } from "./volume/duck.js";
-import { syncVolumeReadout } from "./volume/volume-controls.js";
-import { formatVolumePercent } from "./core-helpers.js";
+import { Duck, syncPlayingVisibility } from "./volume/duck.js";
+import { syncVolumeReadout, handleVolumeKey, commitVolumePercent } from "./volume/volume-controls.js";
+import { filterPlaylistDirectory, formatVolumePercent } from "./core-helpers.js";
 import {
     breakLoopWithin,
     nextSegmentWithin,
@@ -48,7 +48,7 @@ const VOLUME_AUDIENCE = Object.freeze({
         everyone: true,
         label: "Everyone",
         icon: "fa-users",
-        tooltip: "These sliders set the volume every player hears.",
+        tooltip: "Saved for this track. Everyone hears the change each time it plays.",
     }),
     onlyYou: Object.freeze({
         everyone: false,
@@ -753,6 +753,15 @@ function _buildCurrentlyPlayingGroups(soundContexts) {
     }
 
     for (const group of groups) {
+        // Keep one master even when a soundscape is collapsed or only has one-shots.
+        const first = group.sounds.find(row => !row.sos.isSilenceGap && (group.isSoundscape || row.sos.showProgressCard));
+        if (first && group.isGM) {
+            if (group.isSoundscape) group.volumeRow = first;
+            else {
+                first.sos.showPlaylistVolumeRow = true;
+                first.sos.pairedVolumes = first.sos.showTrackVolume && first.sos.classicVolume;
+            }
+        }
         if (!group.isSoundscape) continue;
         group.summary = _buildSoundscapeSummary(group.beds, group.procs);
         group.procCountLabel = `${group.procs.length}`;
@@ -818,6 +827,8 @@ export function registerCurrentlyPlaying() {
     const sosPartials = [
         `modules/${MODULE_ID}/templates/sos-sound-partial.hbs`,
         `modules/${MODULE_ID}/templates/sos-sound-content.hbs`,
+        `modules/${MODULE_ID}/templates/sos-playlist-volume.hbs`,
+        `modules/${MODULE_ID}/templates/sos-track-volume.hbs`,
         `modules/${MODULE_ID}/templates/sos-soundscape-group.hbs`,
     ];
 
@@ -827,6 +838,13 @@ export function registerCurrentlyPlaying() {
     // static PARTS which shadow the base PlaylistDirectory.PARTS.
     // The integrations layer patches the correct class.
     Integrations.patchPlayingParts(sosTemplate, sosPartials);
+
+    libWrapper.register(
+        MODULE_ID,
+        "foundry.applications.sidebar.tabs.PlaylistDirectory.prototype._prepareDirectoryContext",
+        _wrapPrepareDirectoryContext,
+        "WRAPPER"
+    );
 
     // Wrap _preparePlayingContext to enrich with module state.
     // This targets the base class prototype — subclasses that call
@@ -888,6 +906,11 @@ export function registerCurrentlyPlaying() {
         if (sound?.uuid) _timestampProxyWarnings.delete(sound.uuid);
     });
 
+    // A client joining mid-track may already have rendered the native list before ready.
+    if (!game.user.isGM && ui.playlists?.rendered && ui.playlists.element?.querySelector(".directory-list .playlist")) {
+        ui.playlists.render({ parts: ["directory", "playing"] });
+    }
+
     debug("[CurrentlyPlaying] Registered custom templates and wrappers.");
     if (Integrations.hasConflictingModules) {
         debug(
@@ -901,6 +924,14 @@ export function registerCurrentlyPlaying() {
 // Context Enrichment
 // =========================================================================
 
+// The native tree walk also fills this._playing. Filtering before it runs
+// would remove the player's only playback card along with the duplicate row.
+async function _wrapPrepareDirectoryContext(wrapped, context, options) {
+    const result = await wrapped.call(this, context, options);
+    if (!game.user.isGM) context.tree = filterPlaylistDirectory(context.tree);
+    return result;
+}
+
 /**
  * libWrapper WRAPPER for PlaylistDirectory._preparePlayingContext.
  * Adds module-specific data to the template context.
@@ -913,6 +944,7 @@ async function _wrapPreparePlayingContext(wrapped, context, options) {
     // The GM's Duck button in the header.
     context.currentlyPlaying.sosDuck = Duck.control();
 
+    const trackDisplay = game.settings.get(MODULE_ID, "trackVolumeDisplay");
     const soundContexts = Array.from(context.currentlyPlaying.sounds);
     const seen = new Set(soundContexts.map((soundCtx) => `${soundCtx.playlistId}:${soundCtx.id}`));
     const playlistOrder = new Map();
@@ -1052,7 +1084,9 @@ async function _wrapPreparePlayingContext(wrapped, context, options) {
             silenceEnabled,
             crossfadeEnabled,
             soundscapeActive,
-            showTrackNavigation,
+            showTransport: ps.isOwner || playlist.isOwner || game.user.isGM,
+            canCycleMode: playlist.isOwner,
+            showTrackNavigation: game.user.isGM && showTrackNavigation,
 
             // Loop state
             loopEnabled: loopConfig.enabled,
@@ -1077,11 +1111,14 @@ async function _wrapPreparePlayingContext(wrapped, context, options) {
             // Volume. An owner's Track slider is saved for every client;
             // anyone else's is Foundry's local, unsaved change.
             volumeAudience: ps.isOwner ? VOLUME_AUDIENCE.everyone : VOLUME_AUDIENCE.onlyYou,
-            trackVolumePercent: formatVolumePercent(foundry.audio.AudioHelper.volumeToInput(ps.volume)),
-            playlistVolumePercent: formatVolumePercent(playlistVolume),
+            ignoresPlaylistVolume: game.user.isGM && !!hasOverride,
+            showTrackVolume: !!soundCtx.volume && !isSilenceGap && trackDisplay !== "hidden",
+            classicVolume: trackDisplay === "always",
+            trackVolumePercent: Math.round(foundry.audio.AudioHelper.volumeToInput(ps.volume) * 100),
+            playlistVolumePercent: Math.round(playlistVolume * 100),
             playlistVolume,
             playlistVolumeLocked: normEnabled,
-            playlistVolumeTooltip: normEnabled ? lockedTooltip : "Playlist Volume: scales every track in this playlist, for everyone.",
+            playlistVolumeTooltip: normEnabled ? lockedTooltip : "Saved for everyone. Adjusts this playlist, except tracks marked Independent.",
             progressPct: progressPct.toFixed(2),
             ...fadeZones,
             isGM: game.user.isGM,
@@ -1091,6 +1128,12 @@ async function _wrapPreparePlayingContext(wrapped, context, options) {
             playlistMode: _getSyntheticPlaylistMode(playlist),
         };
 
+        if (soundCtx.sos.showTrackVolume && ps.isOwner) {
+            const start = Flags.getPlaylistFlag(playlist, "newTrackVolume")
+                ?? (game.settings.get(MODULE_ID, "newTracksAtFullVolume") ? 1 : foundry.audio.AudioHelper.volumeToInput(0.5));
+            soundCtx.sos.resetVolume = start;
+            soundCtx.sos.resetLabel = `Reset to the new track level (${formatVolumePercent(start)}) for everyone`;
+        }
         // An unconverted playlist still forces one level on its tracks.
         if (normEnabled && !hasOverride && soundCtx.volume) {
             soundCtx.volume.disabled = true;
@@ -1110,13 +1153,6 @@ async function _wrapPreparePlayingContext(wrapped, context, options) {
         }
         soundCtx.sos.showPlaylistHeader = isPlaylistGroupStart;
         soundCtx.sos.isPlaylistGroupStart = isPlaylistGroupStart;
-        // Playlist Volume is the GM's control; players are not shown a slider they cannot move.
-        soundCtx.sos.showPlaylistVolumeRow = !!(
-            soundCtx.sos.isGM &&
-            !soundCtx.sos.isSilenceGap &&
-            !soundCtx.sos.showProceduralCard &&
-            (!soundCtx.sos.soundscapeActive || isPlaylistGroupStart)
-        );
         soundCtx.sos.showSoundscapePolyphony = isPlaylistGroupStart && !!groupPolyphony;
         lastPlaylistId = soundCtx.playlistId;
     }
@@ -1551,10 +1587,11 @@ function _updateSoundscapeReadouts(app) {
 function _syncCurrentlyPlayingVisibility(app, cp) {
     const hasRenderedRows = !!cp.querySelector(".sound, .sos-soundscape-strip");
     const nativeCount = app?._playing?.sounds?.length ?? 0;
-    const shouldShow = hasRenderedRows || nativeCount > 0;
-    if (cp.hidden === !shouldShow) return;
-
-    cp.hidden = !shouldShow;
+    const wasHidden = cp.hidden;
+    const canRestore = !!cp.querySelector(".sos-duck-toggle.active");
+    syncPlayingVisibility(cp, hasRenderedRows || nativeCount > 0, canRestore);
+    if (cp.hidden === wasHidden) return;
+    const shouldShow = !cp.hidden;
     debug(
         `[CurrentlyPlaying] ${shouldShow ? "Showing" : "Hiding"} widget ` +
         `(rows=${hasRenderedRows ? "yes" : "no"}, native=${nativeCount})`
@@ -1574,6 +1611,14 @@ function _onRenderPlaylistDirectory(app, html, context, options) {
     _schedulePlaylistDirectoryScrollRestore(app, "renderPlaylistDirectory");
     _attachPlaylistDirectoryWheelGuard(el);
 
+    const header = el.querySelector?.(".global-volume .playlist-header");
+    if (header && !header.querySelector(".sos-volume-audience")) {
+        const badge = document.createElement("span");
+        badge.className = "sos-volume-audience";
+        badge.textContent = "Only you";
+        header.append(badge);
+    }
+
     const cp = el.querySelector?.(".currently-playing") ?? el.closest?.(".currently-playing");
     if (!cp) return;
 
@@ -1586,6 +1631,11 @@ function _onRenderPlaylistDirectory(app, html, context, options) {
 
     cp.removeEventListener("keydown", _handleSosKeydown);
     cp.addEventListener("keydown", _handleSosKeydown);
+
+    cp.removeEventListener("keydown", handleVolumeKey);
+    cp.addEventListener("keydown", handleVolumeKey);
+    cp.removeEventListener("change", commitVolumePercent);
+    cp.addEventListener("change", commitVolumePercent);
 
     // Delegated change handler for playlist volume sliders
     cp.removeEventListener("change", _handlePlaylistVolumeChange);
@@ -1724,6 +1774,13 @@ async function _runSosAction(event, actionEl) {
             break;
         }
 
+        case "resetTrackVolume": {
+            const picker = actionEl.closest(".sos-volume-col")?.querySelector(".sound-volume");
+            if (picker && !picker.disabled && game.playlists.get(playlistId)?.sounds.get(soundId)?.isOwner) {
+                picker.value = Number(actionEl.dataset.resetVolume);
+            }
+            return;
+        }
         case "toggleDuck": {
             // Every client, this one included, follows the setting's onChange.
             await Duck.toggle();
@@ -1745,7 +1802,7 @@ async function _runSosAction(event, actionEl) {
 /**
  * Handle change events on the playlist volume slider.
  */
-const _handlePlaylistVolumeChange = foundry.utils.debounce(async (event) => {
+async function _handlePlaylistVolumeChange(event) {
     const slider = event.target.closest(".sos-playlist-volume-slider");
     if (!slider) return;
 
@@ -1756,7 +1813,7 @@ const _handlePlaylistVolumeChange = foundry.utils.debounce(async (event) => {
     const newVolume = _clampVolumeInput(slider.value, 1);
     debug(`[CurrentlyPlaying] Setting Playlist Volume for "${playlist.name}" to ${newVolume}`);
     await playlist.setFlag(MODULE_ID, "playlistVolume", newVolume);
-}, 100);
+}
 
 /**
  * Move this client's master node while the GM drags Playlist Volume, so the
@@ -1802,7 +1859,7 @@ function _isVolumeWheelTarget(target) {
     if (!target?.closest) return false;
     return !!target.closest([
         ".sos-volume-col",
-        ".sos-volume-row",
+        ".sos-track-level",
         "range-picker",
         'input[type="range"]',
         'input[type="number"]',

@@ -64,6 +64,24 @@ export function registerSettings({
     type: LegacyLoopMigrationLauncher,
   });
 
+  // User documents are initialized after init. The login data already has the role.
+  const role = game.data?.users?.find(user => user._id === game.userId)?.role;
+  const gm = game.user?.isGM ?? (role >= CONST.USER_ROLES.ASSISTANT);
+  game.settings.register(MODULE_ID, "trackVolumeDisplay", {
+    name: "Track Volume Display",
+    hint: "Choose how Track Volume appears in Currently Playing on this device. Classic puts it beside Playlist Volume when both are available. Hidden keeps the saved track level.",
+    scope: "client",
+    config: true,
+    type: String,
+    choices: {
+      hidden: "Hidden",
+      collapsible: "Collapsible",
+      always: "Always Visible (Classic)",
+    },
+    default: gm ? "hidden" : "collapsible",
+    onChange: () => ui.playlists?.render({ parts: ["playing"] }),
+  });
+
   game.settings.register(MODULE_ID, "newTracksAtFullVolume", {
     name: "Add New Tracks at Full Volume",
     hint: "Tracks added to a playlist start at 100% instead of Foundry's default, so Playlist Volume alone sets how loud the playlist is. A playlist's own \"New Tracks Start At\" choice takes priority.",

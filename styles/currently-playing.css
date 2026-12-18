@@ -41,7 +41,20 @@
 
 /* The GM's Duck switch, beside Foundry's pin. Amber while music is ducked. */
 .playlists-sidebar .currently-playing.global-control > .playlist-header .sos-duck-toggle {
-  font-size: var(--font-size-14);
+  display: inline-flex;
+  width: auto;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+  font-size: var(--font-size-12);
+}
+
+.currently-playing.sos-no-sounds > .playlist-sounds,
+.currently-playing.sos-no-sounds .pin,
+.currently-playing .sos-duck-toggle.active .sos-duck-off,
+.currently-playing .sos-duck-toggle:not(.active) .sos-duck-on {
+  display: none !important;
 }
 
 .playlists-sidebar .currently-playing.global-control > .playlist-header .sos-duck-toggle.active {
@@ -432,62 +445,6 @@ body.theme-light .sos-proc-hover:hover .proc-name {
   color: var(--sos-text-primary);
 }
 
-/* Row 3/4: Volume rows */
-.sos-volume-row {
-  display: flex;
-  align-items: center;
-  gap: var(--sos-space-xs);
-  padding: var(--sos-space-xs) 2px;
-  border-top: 1px solid var(--sos-border-light);
-  background: linear-gradient(
-    to bottom,
-    rgba(0, 0, 0, 0.04),
-    rgba(0, 0, 0, 0.08)
-  );
-}
-
-/* Fixed-width label wrapper — keeps sliders aligned across all volume rows */
-.sos-vol-label-wrap {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  flex: 0 0 78px;
-  min-width: 78px;
-}
-
-.sos-vol-label {
-  font-size: var(--sos-text-xs);
-  font-weight: 600;
-  color: var(--sos-checkbox-accent);
-  white-space: nowrap;
-}
-
-.sos-vol-sublabel {
-  font-size: var(--sos-text-xs);
-  font-weight: 400;
-  color: var(--sos-text-label);
-  white-space: nowrap;
-}
-
-.sos-volume-row .volume-icon {
-  flex: 0 0 1rem;
-  font-size: var(--sos-text-xs);
-  color: var(--sos-text-secondary);
-  opacity: 0.7;
-}
-
-.sos-volume-row range-picker,
-.sos-volume-row .sound-volume {
-  flex: 1;
-}
-
-/* Disabled volume slider (managed by normalization) */
-.sos-volume-row range-picker[disabled],
-.sos-volume-row .sound-volume[disabled] {
-  opacity: 0.4;
-  pointer-events: none;
-}
-
 /* Hide the old loop toggle in Currently Playing (now in transport row) */
 .currently-playing .sos-loop-toggle {
   display: none !important;
@@ -860,165 +817,137 @@ body.theme-light .currently-playing .sos-now-playing.sos-progress-card {
   opacity: 1;
 }
 
-.currently-playing .sos-progress-card .sos-volume-columns {
-  display: flex;
-  align-items: stretch;
+.currently-playing .sos-classic-volumes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   border-top: 1px solid var(--sos-border-light);
 }
 
-.currently-playing .sos-progress-card .sos-volume-col {
-  flex: 1 1 0;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 7px;
+.currently-playing .sos-classic-volumes > .sos-volume-audience {
+  grid-column: 1 / -1;
+  padding: 4px 8px 0;
 }
 
-.currently-playing .sos-progress-card .sos-volume-col + .sos-volume-col {
+.currently-playing .sos-classic-volumes > .sos-volume-col {
+  min-width: 0;
+  gap: 2px 4px;
+  border-top: 0;
+}
+
+.currently-playing .sos-classic-volumes .sos-playlist-volume-col {
   border-left: 1px solid var(--sos-border-light);
 }
 
-.currently-playing .sos-progress-card .sos-volume-single .sos-volume-col {
-  flex-basis: 100%;
-}
-
-.currently-playing .sos-progress-card .sos-volume-col .sos-volume-compact-label {
-  flex: 0 0 auto;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 3px;
-}
-
-.currently-playing .sos-progress-card .sos-volume-col .sos-vol-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: var(--sos-text-xs);
-  font-weight: 600;
-  letter-spacing: 0;
+.currently-playing .sos-classic-volumes .sos-track-volume-col strong {
   color: var(--sos-checkbox-accent);
+}
+
+.currently-playing .sos-progress-card .sos-independent {
+  flex: none;
   white-space: nowrap;
 }
 
-.currently-playing .sos-progress-card .sos-volume-col .sos-vol-sublabel {
-  font-size: var(--sos-text-xs);
-  font-weight: 400;
-  color: var(--sos-text-label);
-  white-space: nowrap;
+.currently-playing .sos-track-block:has(+ .sos-track-level),
+.currently-playing .sos-track-block:last-child {
+  padding-bottom: 6px;
 }
 
-.currently-playing .sos-progress-card .sos-volume-col .volume-icon {
-  flex: 0 0 auto;
-  font-size: var(--sos-text-xs);
-  color: var(--sos-text-label);
-  opacity: 0.85;
-}
-
-/* Who hears the sliders below: "Everyone" for an owner, "Only you" otherwise. */
-.currently-playing .sos-progress-card .sos-volume-audience {
+/* One shared playlist level and a secondary adjustment for each recording. */
+.currently-playing .sos-volume-col,
+.currently-playing .sos-track-level > summary {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 7px 0;
-  border-top: 1px solid var(--sos-border-light);
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  padding: 4px 8px;
+  font-size: var(--font-size-13);
   color: var(--sos-text-label);
-  font-size: var(--sos-text-xs);
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  white-space: nowrap;
 }
 
-.currently-playing .sos-progress-card .sos-volume-audience > i {
-  font-size: 0.6rem;
-  opacity: 0.85;
+.currently-playing .sos-playlist-volume-col,
+.currently-playing .sos-track-level {
+  border-top: 1px solid var(--sos-border-light);
 }
 
-.currently-playing .sos-progress-card .sos-volume-audience + .sos-volume-columns {
-  border-top: none;
+.currently-playing .sos-playlist-volume-col strong {
+  color: var(--sos-checkbox-accent);
 }
 
-/* Percent readout beside each slider; it replaces the range-picker's number box. */
-.currently-playing .sos-progress-card .sos-volume-col .sos-vol-percent {
+.playlists-sidebar .sos-volume-audience,
+.currently-playing .sos-volume-note,
+.currently-playing .sos-independent {
+  font-size: var(--font-size-12);
+  font-weight: normal;
+  color: var(--sos-text-secondary);
+}
+
+.playlists-sidebar .global-volume .sos-volume-audience,
+.currently-playing .sos-independent,
+.currently-playing .sos-volume-col .sos-percent {
+  margin-left: auto;
+}
+
+.currently-playing .sos-independent {
+  color: var(--sos-checkbox-accent);
+}
+
+.currently-playing .sos-track-level > summary {
+  cursor: pointer;
+  min-height: 24px;
+  list-style: none;
+}
+
+.currently-playing .sos-track-level > summary:hover,
+.currently-playing .sos-track-level[open] > summary {
+  color: var(--sos-checkbox-accent);
+}
+
+.currently-playing .sos-track-level[open] > summary > i {
+  transform: rotate(90deg);
+}
+
+.currently-playing .sos-volume-col .sos-percent {
+  display: flex;
+  align-items: center;
+  gap: 2px;
   flex: 0 0 auto;
-  min-width: 4ch;
-  color: var(--sos-text-primary);
-  font-size: var(--sos-text-xs);
   font-variant-numeric: tabular-nums;
-  text-align: right;
-  white-space: nowrap;
 }
 
-.currently-playing .sos-progress-card .sos-volume-col range-picker,
-.currently-playing .sos-progress-card .sos-volume-col .sound-volume {
+.currently-playing .sos-percent input.sos-vol-percent {
+  width: 4ch;
+  padding: 0 2px;
+  height: 21px;
+  font: inherit;
+  text-align: right;
+  appearance: textfield;
+}
+
+.currently-playing .sos-vol-percent::-webkit-inner-spin-button,
+.currently-playing .sos-vol-percent::-webkit-outer-spin-button {
+  appearance: none;
+}
+
+.currently-playing .sos-volume-col range-picker {
+  flex: 1 0 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.currently-playing .sos-volume-col range-picker input[type="range"] {
   flex: 1 1 auto;
   min-width: 0;
-}
-
-.currently-playing .sos-progress-card .sos-volume-col range-picker {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.currently-playing .sos-progress-card .sos-volume-col range-picker input[type="range"] {
-  flex: 1 1 auto;
-  min-width: 28px;
-  accent-color: var(--sos-text-label);
-}
-
-.currently-playing .sos-progress-card .sos-volume-col .sos-playlist-volume-slider input[type="range"] {
   accent-color: var(--sos-checkbox-accent);
 }
 
-.currently-playing .sos-progress-card .sos-volume-col range-picker input[type="number"] {
+.currently-playing .sos-volume-col range-picker input[type="number"] {
   display: none;
 }
 
-.currently-playing .sos-progress-card .sos-volume-col range-picker[disabled],
-.currently-playing .sos-progress-card .sos-volume-col .sound-volume[disabled] {
+.currently-playing .sos-volume-col range-picker[disabled] {
   opacity: 0.4;
   pointer-events: none;
-}
-
-.currently-playing .sos-progress-card .sos-volume-columns {
-  flex-direction: row;
-}
-
-.currently-playing .sos-progress-card .sos-volume-col {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas:
-    "label label percent"
-    "icon control control";
-  align-items: center;
-  gap: 2px 5px;
-  padding: 4px 7px 5px;
-}
-
-.currently-playing .sos-progress-card .sos-volume-col + .sos-volume-col {
-  border-left: 1px solid var(--sos-border-light);
-  border-top: none;
-}
-
-.currently-playing .sos-progress-card .sos-volume-col .sos-volume-compact-label {
-  grid-area: label;
-}
-
-.currently-playing .sos-progress-card .sos-volume-col .volume-icon {
-  grid-area: icon;
-}
-
-.currently-playing .sos-progress-card .sos-volume-col .sos-vol-percent {
-  grid-area: percent;
-}
-
-.currently-playing .sos-progress-card .sos-volume-col range-picker,
-.currently-playing .sos-progress-card .sos-volume-col .sound-volume {
-  grid-area: control;
-  width: 100%;
 }
 
 .currently-playing .sos-progress-card .sos-seg-band {

@@ -54,8 +54,34 @@ export function setRangePickerValueSilently(rangePicker, value) {
 export function syncVolumeReadout(rangePicker, value) {
   const readout = rangePicker?.closest?.(".sos-volume-col")?.querySelector?.(".sos-vol-percent");
   if (!readout || !Number.isFinite(value)) return;
-  const text = formatVolumePercent(value);
-  if (readout.textContent !== text) readout.textContent = text;
+  const percent = formatVolumePercent(value);
+  rangePicker.setAttribute?.("aria-valuetext", percent);
+  readout.value = percent.slice(0, -1);
+}
+
+// Setting the picker fires Foundry's usual input/change events, including the
+// ownership check for shared track edits. Invalid entries never change audio.
+export function commitVolumePercent(event) {
+  const input = event.target;
+  if (!input.matches?.(".sos-vol-percent") || input.disabled) return;
+  const picker = input.closest(".sos-volume-col")?.querySelector("range-picker");
+  if (!picker || picker.disabled) return;
+  if (input.validity.valid && Number.isFinite(input.valueAsNumber)) {
+    picker.value = input.valueAsNumber / 100;
+  }
+  syncVolumeReadout(picker, Number(picker.value));
+}
+
+export function handleVolumeKey(event) {
+  const input = event.target;
+  if (!input.matches?.(".sos-vol-percent") || !["Enter", "Escape"].includes(event.key)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (event.key === "Escape") {
+    const picker = input.closest(".sos-volume-col")?.querySelector("range-picker");
+    if (picker) syncVolumeReadout(picker, Number(picker.value));
+  }
+  input.blur();
 }
 
 function _setRangePickerValue(rangePicker, value) {

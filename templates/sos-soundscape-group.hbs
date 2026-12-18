@@ -23,6 +23,9 @@
         {{/if}}
     </header>
 
+    {{#with volumeRow}}
+    {{> "modules/the-sound-of-silence/templates/sos-playlist-volume.hbs" }}
+    {{/with}}
     {{#if collapsed}}
     <div class="sos-group-summary">
         <div class="sos-summary-row bed">

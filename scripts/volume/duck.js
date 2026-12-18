@@ -14,8 +14,8 @@ export const GM_DUCK_KEY = "gm";
 export const DUCK_DEFAULTS = Object.freeze({ level: 0.4, fadeMs: 500 });
 
 const TOGGLE_SELECTOR = '[data-sos-action="toggleDuck"]';
-const LABEL_OFF = "Duck Music: lower the music for everyone";
-const LABEL_ON = "Music is ducked for everyone. Click to bring it back.";
+const LABEL_OFF = "Lower Music for everyone while you speak";
+const LABEL_ON = "Music is lowered for everyone. Restore Music to its previous level.";
 
 function readSetting(key) {
   try {
@@ -26,12 +26,21 @@ function readSetting(key) {
   }
 }
 
+// Foundry sets hidden on the whole widget after its last track stops.
+// Reconcile on both directory renders and Duck changes (including the key).
+export function syncPlayingVisibility(panel, hasSounds, canRestore) {
+  panel.classList.toggle("sos-no-sounds", !hasSounds);
+  panel.hidden = !hasSounds && !canRestore;
+}
+
 function syncControls(control) {
   const buttons = globalThis.document?.querySelectorAll?.(TOGGLE_SELECTOR) ?? [];
   for (const button of buttons) {
     button.classList.toggle("active", control.active);
     button.setAttribute("aria-pressed", String(control.active));
     button.setAttribute("aria-label", control.label);
+    const panel = button.closest(".currently-playing");
+    if (panel?.classList.contains("sos-no-sounds")) syncPlayingVisibility(panel, false, control.active);
   }
 }
 
@@ -130,6 +139,6 @@ export function registerDuckKeybinding() {
 export function bootstrapDuck() {
   Duck.apply({ immediate: true });
   if (Duck.isActive() && Duck.canControl()) {
-    ui.notifications?.info("Music is ducked. Use the Duck button in Currently Playing, or its key, to bring it back.");
+    ui.notifications?.info("Music is ducked. Choose Restore Music in Currently Playing or use the Duck Music key.");
   }
 }

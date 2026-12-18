@@ -87,15 +87,6 @@ body.theme-light .sos-track-header label {
   color: #666;
 }
 
-/* Volume rows */
-body.theme-light .sos-volume-row {
-  background: linear-gradient(
-    to bottom,
-    rgba(0, 0, 0, 0.02),
-    rgba(0, 0, 0, 0.04)
-  );
-}
-
 /* Procedural one-shot readout in light theme */
 body.theme-light .sos-procedural-eta {
   color: #666;

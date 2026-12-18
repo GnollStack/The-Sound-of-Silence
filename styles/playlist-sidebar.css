@@ -2,6 +2,17 @@
 /*  v13-v14 • Playlist header layout & truncation             */
 /* ========================================================= */
 
+/* Scope this to native actions. A disabled state alone can be temporary. */
+li.sos-readonly-playlist > .playlist-header .playlist-controls > button:is(
+  [data-action="playlistPlay"], [data-action="playlistStop"], [data-action="playlistMode"],
+  [data-action="playlistBackward"], [data-action="playlistForward"], [data-action="soundCreate"]
+),
+li.sos-readonly-sound > header .sound-controls > button:is(
+  [data-action="soundPlay"], [data-action="soundPause"], [data-action="soundStop"], [data-action="soundRepeat"]
+) {
+  display: none !important;
+}
+
 /* Ensure the playlist name truncates nicely */
 li.directory-item.playlist label.playlist-name {
   flex: 1;

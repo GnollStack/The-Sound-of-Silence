@@ -222,3 +222,45 @@ test("the Duck button is in the Currently Playing header for whoever may use it"
   const init = lifecycle.slice(lifecycle.indexOf('Hooks.once("init"'), lifecycle.indexOf('Hooks.once("ready"'));
   assert.match(init, /registerDuckKeybinding\(\)/, "Foundry accepts keybindings only during init");
 });
+
+test("Restore Music is reachable between tracks and hides after release", async () => {
+  const { syncPlayingVisibility } = await import("../scripts/volume/duck.js");
+  const panel = { classList: { toggle(name, value) { panel.empty = value; } } };
+  syncPlayingVisibility(panel, false, true);
+  assert.equal(panel.hidden, false);
+  assert.equal(panel.empty, true);
+  syncPlayingVisibility(panel, false, false);
+  assert.equal(panel.hidden, true);
+  syncPlayingVisibility(panel, true, false);
+  assert.equal(panel.hidden, false);
+  assert.equal(panel.empty, false);
+});
+
+test("Track Volume Display defaults by role at init and refreshes only the playing panel", (t) => {
+  withWorld(t);
+  const original = { roles: CONST.USER_ROLES, data: game.data, userId: game.userId, playlists: ui.playlists };
+  t.after(() => {
+    CONST.USER_ROLES = original.roles;
+    game.data = original.data;
+    game.userId = original.userId;
+    ui.playlists = original.playlists;
+  });
+  CONST.USER_ROLES = { ASSISTANT: 3 };
+  game.user = null;
+  game.userId = "test";
+  const renders = [];
+  ui.playlists = { render: options => renders.push(options) };
+  const settings = new Map();
+  game.settings.register = (_, key, config) => settings.set(key, config);
+  game.settings.registerMenu = () => {};
+  for (const role of [1, 2, 3, 4]) {
+    game.data = { users: [{ _id: "test", role }] };
+    registerSettings();
+    const setting = settings.get("trackVolumeDisplay");
+    assert.equal(setting.scope, "client");
+    assert.equal(setting.default, role >= 3 ? "hidden" : "collapsible");
+    assert.deepEqual(Object.keys(setting.choices), ["hidden", "collapsible", "always"]);
+  }
+  settings.get("trackVolumeDisplay").onChange("always");
+  assert.deepEqual(renders, [{ parts: ["playing"] }]);
+});

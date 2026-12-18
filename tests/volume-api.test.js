@@ -7,7 +7,7 @@ import { readFile } from "node:fs/promises";
 const { formatVolumePercent, mapLegacyVolumeConfig } = await import("../scripts/core-helpers.js");
 const { Mixer } = await import("../scripts/volume/mixer.js");
 const { createDuckApi, createVolumeApi, registerVolumeApiHooks } = await import("../scripts/volume/volume-api.js");
-const { syncVolumeReadout } = await import("../scripts/volume/volume-controls.js");
+const { syncVolumeReadout, commitVolumePercent, handleVolumeKey } = await import("../scripts/volume/volume-controls.js");
 const { API } = await import("../scripts/api.js");
 
 const MODULE_ID = "the-sound-of-silence";
@@ -110,13 +110,13 @@ test("percent readouts round a slider position", () => {
   assert.equal(formatVolumePercent(3), "100%");
   assert.equal(formatVolumePercent("x"), "0%");
 
-  const readout = { textContent: "" };
+  const readout = { value: "" };
   const column = { querySelector: (selector) => selector === ".sos-vol-percent" ? readout : null };
   const picker = { closest: (selector) => selector === ".sos-volume-col" ? column : null };
   syncVolumeReadout(picker, 0.65);
-  assert.equal(readout.textContent, "65%");
+  assert.equal(readout.value, "65");
   syncVolumeReadout(picker, NaN);
-  assert.equal(readout.textContent, "65%", "an unusable value leaves the readout alone");
+  assert.equal(readout.value, "65", "an unusable value leaves the readout alone");
   syncVolumeReadout({ closest: () => null }, 0.2);
 });
 
@@ -329,9 +329,16 @@ test("the automation lists the volume scenarios and they create only owned fixtu
 
 test("the volume sliders show who hears them and a percent, and the personal styles are gone", async () => {
   const template = await readFile(new URL("../templates/sos-sound-content.hbs", import.meta.url), "utf8");
-  assert.match(template, /class="sos-volume-audience[\s\S]*\{\{ sos\.volumeAudience\.label \}\}/);
-  assert.match(template, /<output class="sos-vol-percent">\{\{ sos\.trackVolumePercent \}\}<\/output>/);
-  assert.match(template, /<output class="sos-vol-percent">\{\{ sos\.playlistVolumePercent \}\}<\/output>/);
+  const playlist = await readFile(new URL("../templates/sos-playlist-volume.hbs", import.meta.url), "utf8");
+  const track = await readFile(new URL("../templates/sos-track-volume.hbs", import.meta.url), "utf8");
+  assert.match(template, /<details class="sos-track-level">[\s\S]*sos-track-volume\.hbs[\s\S]*<\/details>/);
+  assert.match(template, /sos.ignoresPlaylistVolume/);
+  assert.match(template, /sos.pairedVolumes[\s\S]*sos-classic-volumes/);
+  assert.match(track, /sos.volumeAudience.everyone[\s\S]*resetTrackVolume/);
+  for (const source of [playlist, track]) {
+    assert.match(source, /class="sos-vol-percent" min="0" max="100" step="1"/);
+    assert.match(source, /step="0.01"/);
+  }
 
   const panel = await readFile(new URL("../scripts/currently-playing.js", import.meta.url), "utf8");
   assert.match(panel, /volumeAudience: ps\.isOwner \? VOLUME_AUDIENCE\.everyone : VOLUME_AUDIENCE\.onlyYou/);
@@ -340,4 +347,33 @@ test("the volume sliders show who hears them and a percent, and the personal sty
 
   const styles = await readFile(new URL("../styles/currently-playing.css", import.meta.url), "utf8");
   assert.doesNotMatch(styles, /sos-personal/);
+});
+
+test("percent entry uses the picker and respects locks, invalid values and Escape", () => {
+  const writes = [];
+  const col = { querySelector: sel => sel === "range-picker" ? picker : input };
+  const picker = {
+    closest: () => col, get value() { return writes.at(-1) ?? 0.5; },
+    set value(value) { writes.push(value); },
+  };
+  const input = {
+    matches: () => true, closest: () => col, validity: { valid: true }, valueAsNumber: 73,
+    blur() { this.blurred = true; },
+  };
+  const event = { target: input, preventDefault() {}, stopPropagation() {} };
+  commitVolumePercent(event);
+  assert.deepEqual(writes, [0.73]);
+  input.validity.valid = false;
+  input.value = "150";
+  commitVolumePercent(event);
+  assert.equal(input.value, "73");
+  input.validity.valid = true;
+  picker.disabled = true;
+  commitVolumePercent(event);
+  assert.equal(writes.length, 1);
+  picker.disabled = false;
+  input.value = "8";
+  handleVolumeKey({ ...event, key: "Escape" });
+  assert.equal(input.value, "73");
+  assert.ok(input.blurred);
 });

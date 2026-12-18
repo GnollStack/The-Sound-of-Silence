@@ -1,0 +1,16 @@
+<div class="sos-volume-col sos-track-volume-col" data-tooltip="{{#if volume.disabled}}{{ volume.dataset.tooltip }}{{else}}{{ sos.volumeAudience.tooltip }}{{/if}}">
+    {{#if sos.classicVolume}}<strong>{{#if sos.pairedVolumes}}Track{{else}}Track Volume{{/if}}</strong>{{/if}}
+    {{#unless sos.pairedVolumes}}
+    <span class="sos-volume-audience"><i class="fa-solid {{ sos.volumeAudience.icon }}" inert></i> {{ sos.volumeAudience.label }}</span>
+    <span class="sos-volume-note">{{#if sos.volumeAudience.everyone}}Saved{{else}}Temporary{{/if}}</span>
+    {{/unless}}
+    {{#if sos.volumeAudience.everyone}}
+    <button type="button" class="inline-control icon fa-solid fa-rotate-left" data-sos-action="resetTrackVolume"
+            data-playlist-id="{{ playlistId }}" data-sound-id="{{ id }}" data-reset-volume="{{ sos.resetVolume }}"
+            aria-label="{{ sos.resetLabel }}" data-tooltip="{{ sos.resetLabel }}" {{#if volume.disabled}}disabled{{/if}}></button>
+    {{/if}}
+    <label class="sos-percent"><input type="number" class="sos-vol-percent" min="0" max="100" step="1" required
+        value="{{ sos.trackVolumePercent }}" aria-label="Track volume percent, {{ sos.volumeAudience.label }}" {{#if volume.disabled}}disabled{{/if}}>%</label>
+    <range-picker class="sound-volume" value="{{ volume.modifier }}" min="0" max="1" step="0.01"
+        aria-label="Track Volume, {{ sos.volumeAudience.label }}" {{#if volume.disabled}}disabled{{/if}}></range-picker>
+</div>

@@ -18,6 +18,24 @@ export function normalizeNonNegativeNumber(value, fallback = 0) {
 }
 
 /**
+ * Return the player's directory after Foundry has collected Currently Playing.
+ * Never edit the collection tree or the shared sound contexts. Retain entries
+ * without native ownership data and folders that were already empty.
+ */
+export function filterPlaylistDirectory(node) {
+  if (!Array.isArray(node?.entries) || !Array.isArray(node.children)) return node;
+  const entries = node.entries.filter(entry => entry.isOwner !== false);
+  const children = [];
+  for (const child of node.children) {
+    const filtered = filterPlaylistDirectory(child);
+    if (filtered === child || filtered.entries.length || filtered.children.length) children.push(filtered);
+  }
+  if (entries.length === node.entries.length && children.every((child, i) => child === node.children[i])
+      && children.length === node.children.length) return node;
+  return { ...node, entries, children };
+}
+
+/**
  * Format seconds as MM:SS or MM:SS.mmm after rounding the complete value.
  * Rounding first ensures millisecond overflow carries into seconds/minutes.
  * @param {unknown} seconds
