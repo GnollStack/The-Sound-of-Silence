@@ -1,7 +1,7 @@
 // loop-previewer.js
 
 import { debug, toSec, formatTime, MODULE_ID, SEGMENT_COLORS, error } from "./utils.js";
-import { equalPowerCrossfade } from "./audio-fader.js";
+import { declickStop, equalPowerCrossfade } from "./audio-fader.js";
 import { Mixer } from "./volume/mixer.js";
 
 const LOOP_SEGMENT_LABEL_MAX_LENGTH = 48;
@@ -118,9 +118,18 @@ export class LoopPreviewer {
         return !this._destroyed && generation === this._generation;
     }
 
+    /**
+     * Stop one preview sound. A sound that is audible stops behind a short
+     * fade, so Stop and closing the sheet do not cut a live waveform.
+     */
     _stopSound(sound) {
+        if (!sound) return;
+        if (sound.playing) {
+            void declickStop(sound, "loop preview");
+            return;
+        }
         try {
-            const result = sound?.stop?.();
+            const result = sound.stop?.();
             result?.catch?.(() => {});
         } catch (_) { }
     }
